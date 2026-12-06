@@ -1,0 +1,6 @@
+---
+summary: 跳过 talkweb SDK 初始化（`TwApplication.onCreateInit` 直接 return-void）会让游戏**立刻退出回桌面**——这条路不是「转圈变快」而是「直接不能玩」，已封。
+confidence: observed
+detail: 触发条件：`tools/patch_skipinit.py` 的假设是「native 在等 talkweb/egame 的 init 回调，没有 SDK init 就会短路，转圈消失」，但这条从未被真正验证过（脚本用的是正确路径 `dec175f`，可 smali 里 `onCreateInit` 一直是原样，说明没跑过）。本轮补上：`python tools/patch_skipinit.py` 在 `dec175f\smali\com\talkweb\securitypay\TwApplication.smali` 的 `onCreateInit` 里插入 `# SKIP_SDK_INIT` + `return-void`（`.locals 8` 保持不变），`apktool b` → 签名 → `adb install -r` 全部成功，冷启动后按秒截屏：12s / 20s / 28s / 36s / 45s / 55s / 65s / 75s **全部是手机桌面**（每帧 3,448,xxx 字节，同一静态画面），`ps -A | grep popcap` 无进程——即游戏启动后立刻退出，连 EA logo 都没到。所以 talkweb SDK 的 init 是游戏能启动的必要条件，不能省。已把 smali 里的 SKIP_SDK_INIT 撤回（残留计数 0），并 `adb install -r signed/pvz_settimeout-aligned-debugSigned.apk` 装回可用版本（lastUpdateTime 17:43:20）。试过但不行：直接把 `onCreateInit` 短路（本次）；也顺带说明「转圈」不是等这个 init 回调——否则跳过它应该更快而不是直接崩。
+evidence: $ python tools/patch_skipinit.py → `onCreateInit short-circuited`；$ Select-String TwApplication.smali -Pattern SKIP_SDK_INIT → 命中且下一行为 `return-void`；$ apktool b dec175f → Built apk；uber-apk-signer → 1 APK 0 errors；adb install -r → Success；$ 冷启动按秒截屏 work/spin7/n012..n075 → 8 帧全为桌面，size 均 3,448,xxx；$ adb shell "ps -A | grep -i popcap" → 无输出；$ 回退后 python 复核 `残留: 0`，再装 pvz_settimeout → Success，lastUpdateTime=2026-12-04 17:43:20
+---

@@ -1,0 +1,6 @@
+---
+summary: pvz2cthd 的 libSrc.so 没有加壳，.text 是可反汇编的有效 ARM 代码，但"60 秒等待"无法靠常量/直接调用扫描定位（read 走 GOT 间接跳转，60000.0f 无 literal-pool 引用）
+confidence: observed
+detail: 触发条件：想静态定位「服务器通讯中」那个 60 秒等待。结论：libSrc.so（25MB，32 位 ARM，ELF DYN）**未加壳** —— .text 起始 0x148818 反汇编就是标准函数序言 `push {r4,r5,r6,r7,r8,sb,sl,fp,lr} / add fp,sp,#0x20 / sub sp,sp,#0x14`，指令流连续可读，导入表完整（1805 个动态符号），所以「脱壳」这一步不需要做。但静态定位超时失败：① `int 60000 (0xea60)` 在 .text 内 0 命中，`float 60.0f` 0 命中，`float 60000.0f` 只有 2 命中（0x159eff8），而按 ARM ldr-literal 规则（addr = insn+8+imm12）反扫整个 .text 找引用它的 ldr 指令，**0 命中** —— 说明这个常量不是被 literal pool 直接加载的，或者它根本不是超时值；② 扫 `bl` 到 read 的 PLT stub（0x148460）只得到 2 个候选（0x1369cfc、0x146bcbc），两者都落在 .text 范围（0x148818..0x15e2178）之外，属于数据区被误判，即 **.text 里没有一条 bl 直接调 read** —— read 是通过 GOT 槽间接 `ldr+blx` 调用的，纯线性扫描找不到调用点。正确做法：这类间接调用 + 无符号的 21.6MB .text，必须上 Ghidra/IDA 做控制流与交叉引用分析（本机原无这两个工具，已下 Ghidra 12.2）。试过但不行：① 按常量扫（60000/60.0f/30.0f/0.5f）全部无有效引用；② 按 bl 目标扫 read 调用点，命中全是数据误判；③ 之前 PLT stub 改写六个等待原语全部无效（详见 v-pvz2-native-hook-plt.md），也印证等待不在这些 libc 函数里。
+evidence: $ python tools/re_step1.py → .text va=0x148818 size=0x1499960，首指令 `push {r4, r5, r6, r7, r8, sb, sl, fp, lr}`；int 60000 hits=0，float 60.0f hits=0，float 60000.0f hits=2 first_va=0x159eff8；$ python tools/re_step2.py → BL -> read stub (0x148460): 2 call sites（0x1369cfc、0x146bcbc，均在 .text 范围外），LDR literal -> 60000.0f/30.0f: 0 sites
+---

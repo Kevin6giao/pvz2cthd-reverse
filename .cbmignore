@@ -1,0 +1,54 @@
+# codebase-memory 建图忽略清单（gitignore 语法）
+# 目的：只让可读源码/文档进图，2.6GB 里 2GB 是 APK/资源包/IDA 数据库，建图无意义。
+
+# ── 打包与构建产物 ──────────────────────────────
+*.apk
+*.idsig
+*.apk.idsig
+*.dex
+*.zip
+*.jar
+*.so
+*.so.*
+*.id0
+*.id1
+*.nam
+*.til
+
+# ── 游戏资源包（smf/rsb 是 PopCap 自有格式，纯二进制） ──
+*.smf
+*.rsb
+*.dat
+*.bin
+*.png
+*.jpg
+*.jpeg
+*.gif
+*.webp
+*.mp3
+*.ogg
+*.wav
+
+# ── 大目录：原始 APK、已签名 APK、备份二进制、natives ──
+/apk175/
+/signed/
+/backup/
+/dec175f/lib/
+/dec175f/original/
+/dec175f/build/
+/dec175f/assets/
+
+# ── 嵌套的历史副本（自带 dec175f 树，与根目录重复） ──
+/zhiwu/
+
+# ── 解除索引器内置 skip-list 的误杀 ─────────────────
+# 索引器 layer 1 有一份 60+ 名字的内置跳过名单（tools / example / test / build / dist /
+# node_modules…），命中即整棵 excluded subtree，与本文件的规则分开处理；moderate 模式
+# 还会额外跳 docs / examples / testdata。
+# 下面几条 `!` 否定是官方支持的解除方式（safety core 的 .git / node_modules /
+# .worktrees / .claude-worktrees 不可解除）。不带前导 `/` = 任意深度同名目录。
+# 代价：tools/ 是 apktool 树里的真源码目录（talkweb 广告 SDK、离线登录 SDK），
+# example/ 与 talkweb/test/ 同理，全靠这几条救回。
+!tools/
+!example/
+!test/

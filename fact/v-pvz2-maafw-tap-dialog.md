@@ -1,0 +1,6 @@
+---
+summary: MaaFw 操作 pvz2cthd 真机：连接与坐标换算可用、注入点击有效，但「网络故障」弹窗的「跳过」按钮在等待状态下不响应（同一弹窗的「设置」却有效）
+confidence: observed
+detail: 按记忆库 L-20261204-102935-ma01 的四项显式配置接上真机（adb_path=<ADB>，address=SERIAL_PLACEHOLDER，screencap_methods=RawWithGzip，input_methods=AdbShell），一帧就通、无 speed_test 卡顿。坐标两套空间实测：横屏帧 1582x720、ctrl.resolution=(2760,1256)、scale=0.5732；竖屏（宿主不在前台）帧 720x1582、resolution=(1256,2760)、同一系数。可用做法：颜色阈值先粗筛（紫色按钮 RGB 约 (127,79,168)，橙色弹窗底约 (200,140,80)），取最大 blob 的质心，再从帧空间除以 scale 换成设备像素喂 post_click；实测「设置」按钮 device(1210,743) 点击后系统设置被拉起，证明注入本身有效、坐标也准。根因（为什么「跳过」点了没用）：同一个「网络故障」弹窗里，「设置」是 Java 层直接 startActivity，而「跳过」要等 native 的云存档状态机放行，app 处于等待网络时该按钮不产生任何状态迁移；连续点 device(1630,720)/(1685,700)/(1685,780)/(1740,743)/(1690,745) 五个点、点击后等 8 秒，屏幕 sha256 与点击前完全一致（连转圈动画都没变），说明事件根本没被消费，不是坐标误差。结论：这类「等待态死按钮」不能靠模拟点击绕过，别在坐标上继续试。附带：颜色粗筛阈值不可靠（初始紫色阈值在登录页一个 blob 都没命中），最终以「手动采样目标点 RGB 再定阈值」为准。
+evidence: $ python tools/maa_driver.py info → screencap=RawWithGzip frame=720x1582 resolution=(1256,2760)；$ python tools/maa_driver.py shot shots/popup2.png → frame=1582x720 scale=0.5732；$ adb shell input tap 1210 743 → dumpsys topResumedActivity 变为 com.android.settings/...OplusSettingsHomepageActivity；$ adb shell input tap 1685 743（跳过）→ 截图 sha256 与点击前同为 f2d3b52c...
+---

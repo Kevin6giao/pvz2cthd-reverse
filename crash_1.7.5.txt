@@ -1,0 +1,58 @@
+BOARD=k6993v1_64
+SOC_MANUFACTURER=Mediatek
+CPU_ABI2=armeabi
+HOST=kvm-slave-build-s-system-12932103
+IS_TREBLE_ENABLED=true
+SUPPORTED_64_BIT_ABIS=[Ljava.lang.String;@12e0618
+CPU_ABI=armeabi-v7a
+PERMISSIONS_REVIEW_REQUIRED=true
+IS_USERDEBUG=false
+DISPLAY=DEVICE_MODEL_16.0.10.502(CN01)
+SUPPORTED_ABIS=[Ljava.lang.String;@5041871
+FINGERPRINT=OPPO/DEVICE_MODEL/OP5E17L1:16/BP2A.250605.015/B.14316c4_1114b26_10aea78:user/release-keys
+PRODUCT=DEVICE_MODEL
+ID=BP2A.250605.015
+SOC_MODEL=MT6993
+TYPE=user
+SERIAL=unknown
+IS_ENG=false
+DEVICE=OP5E17L1
+ODM_SKU=dsds
+TIME=1786648639000
+IS_USER=true
+MODEL=DEVICE_MODEL
+MANUFACTURER=OPPO
+USER=root
+BRAND=OPPO
+SUPPORTED_32_BIT_ABIS=[Ljava.lang.String;@a9015fb
+HARDWARE=mt6993
+IS_AGING_VERSION=false
+IS_DEBUGGABLE=false
+BOOTLOADER=unknown
+RADIO=M_V3_P10,M_V3_P10
+TAG=Build
+UNKNOWN=unknown
+IS_EMULATOR=false
+SKU=unknown
+TAGS=release-keys
+java.lang.ClassCastException: java.lang.Long cannot be cast to java.lang.Integer
+	at cd.̙̗̗̗̖̗.invoke(Unknown Source:34)
+	at java.lang.reflect.Proxy.invoke(Proxy.java:1006)
+	at $Proxy5.getPackageInfo(Unknown Source)
+	at android.content.pm.PackageManager.getPackageInfoAsUserUncached(PackageManager.java:11821)
+	at android.content.pm.PackageManager.-$$Nest$smgetPackageInfoAsUserUncached(Unknown Source:0)
+	at android.content.pm.PackageManager$3.recompute(PackageManager.java:11835)
+	at android.content.pm.PackageManager$3.recompute(PackageManager.java:11831)
+	at android.app.PropertyInvalidatedCache.query(PropertyInvalidatedCache.java:1785)
+	at android.content.pm.PackageManager.getPackageInfoAsUserCached(PackageManager.java:11849)
+	at android.app.ApplicationPackageManager.getPackageInfoAsUser(ApplicationPackageManager.java:292)
+	at android.app.ApplicationPackageManager.getPackageInfo(ApplicationPackageManager.java:252)
+	at android.app.ApplicationPackageManager.getPackageInfo(ApplicationPackageManager.java:244)
+	at cn.egame.terminal.sdk.log.ah.e(Unknown Source:118)
+	at cn.egame.terminal.sdk.log.BaseLog.a(Unknown Source:58)
+	at cn.egame.terminal.sdk.log.w.run(Unknown Source:2)
+	at android.os.Handler.handleCallback(Handler.java:1001)
+	at android.os.Handler.dispatchMessage(Handler.java:109)
+	at android.os.Looper.loopOnce(Looper.java:306)
+	at android.os.Looper.loop(Looper.java:416)
+	at android.os.HandlerThread.run(HandlerThread.java:85)

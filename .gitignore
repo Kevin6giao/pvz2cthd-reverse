@@ -1,0 +1,59 @@
+# ────────────────────────────────────────────────
+# 开源仓库忽略清单
+# 原则：只收「可读的结论与脚本」（fact/ tools/ 文档），
+#       二进制、原版 APK、EA 解包树、构建产物、本机临时材料一律不进仓库。
+# ────────────────────────────────────────────────
+
+# ── 原版 APK 与解包树：PopCap/EA 版权内容，不进开源仓库 ──
+/apk175/
+/dec175f/
+/zhiwu/
+/backup/
+/signed/
+
+# ── 构建与调试中间产物 ──
+/work/
+/shots/
+/re/
+.playwright-cli/
+
+# ── 大二进制（即使放在未忽略目录里也挡住） ──
+*.apk
+*.idsig
+*.apk.idsig
+*.dex
+*.jar
+*.so
+*.so.*
+*.id0
+*.id1
+*.id2
+*.nam
+*.til
+*.smf
+*.rsb
+*.zip
+*.7z
+*.xz
+
+# ── 游戏资源与媒体（PopCap 自有格式 + 美术资源） ──
+*.dat
+*.bin
+*.png
+*.jpg
+*.jpeg
+*.gif
+*.webp
+*.mp3
+*.ogg
+*.wav
+
+# ── 含第三方支付凭证的配置：本地保留，永不提交 ──
+/dec175f/assets/twOfflinePay.xml
+/dec175f/assets/mmpay.xml
+
+# ── 编辑器 / 系统垃圾 ──
+.vscode/
+.idea/
+Thumbs.db
+desktop.ini
