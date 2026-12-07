@@ -38,12 +38,13 @@ MARK = "# FAKE_HTTP"
 BASE = "/data/data/com.popcap.pvz2cthd/files"
 
 OLD_RUN_HEAD = """    .line 65
-    # FAKE_SUCCESS
-    invoke-direct {p0}, Lcom/popcap/SexyAppFramework/AndroidHttpTransaction;->FireReceivedResponse()V
-
-    invoke-direct {p0}, Lcom/popcap/SexyAppFramework/AndroidHttpTransaction;->FireTransactionComplete()V
-
-    return-void
+    # 按 URL 分流，两个矛盾的需求才能同时满足：
+    #   · 商店请求（pvz-shop-almost.../shiny/1.1/*）→ 立刻报错。商店拿到错误会走
+    #     「没有可用商品」分支，界面照常打开；若给它「成功+空数据」，解析不出商品就卡死在加载画面。
+    #   · 其它请求（登录、上报）→ 立刻报「成功」。native 收到 error 会立刻重建事务重发
+    #     （实测约 35ms 一次），那正是「重复加载」的来源；报成功则事务正常收尾。
+    # 两条路都不真正发网络，所以冷启动速度也保住了。
+    :try_start_0
 """
 
 NEW_RUN_HEAD = f"""    .line 65
@@ -57,6 +58,13 @@ NEW_RUN_HEAD = f"""    .line 65
     return-void
 
     :fake_http_passthru
+    # 按 URL 分流，两个矛盾的需求才能同时满足：
+    #   · 商店请求（pvz-shop-almost.../shiny/1.1/*）→ 立刻报错。商店拿到错误会走
+    #     「没有可用商品」分支，界面照常打开；若给它「成功+空数据」，解析不出商品就卡死在加载画面。
+    #   · 其它请求（登录、上报）→ 立刻报「成功」。native 收到 error 会立刻重建事务重发
+    #     （实测约 35ms 一次），那正是「重复加载」的来源；报成功则事务正常收尾。
+    # 两条路都不真正发网络，所以冷启动速度也保住了。
+    :try_start_0
 """
 
 CTOR_ANCHOR = """    invoke-virtual {v1, v5}, Ljava/net/HttpURLConnection;->setDoInput(Z)V
