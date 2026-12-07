@@ -21,7 +21,9 @@ import re
 import sys
 import pathlib
 
-SMALI = pathlib.Path(r"D:\hermes\zhiwu\dec175f\smali\com\popcap\SexyAppFramework\AndroidHttpProxy.smali")
+# 仓库根下的解包树，不写死绝对路径
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+SMALI = ROOT / "dec175f" / "smali" / "com" / "popcap" / "SexyAppFramework" / "AndroidHttpProxy.smali"
 
 MARK = "# PATCH_NETNOT_REACHABLE"
 
