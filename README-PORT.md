@@ -1,8 +1,14 @@
-# zhiwu 便携包（换机移植用）
+# zhiwu — 重建与移植说明
 
-生成时间：2026-12-04 17:35 ｜ 来源机：`USER` / Windows ｜ 原始路径：`<REPO>`
+生成时间：2026-12-04 17:35 ｜ 来源机：Windows ｜ 原始路径：`<REPO>`
 
 项目内容：植物大战僵尸2 失落之城高清版（`com.popcap.pvz2cthd` 1.7.5）反编译 / 改包 / native PLT patch。
+
+> **仓库版说明**：这份文档原本是换机移植笔记，写于项目还在本地工作目录时。
+> 开源仓库只含脚本与结论，下列目录**不在仓库里**，文中引用它们的地方按此理解：
+> `apk175/`（原版 APK）、`dec175f/`（apktool 解包树）、`signed/`（签名产物）、
+> `backup/`（so 备份与回滚材料）、`work/`（中间产物）。它们要么是 PopCap/EA 的版权内容，
+> 要么是本机产物；复现请自备合法获得的 APK。文中给出的文件 hash 仍可作为校验原版二进制的参照。
 
 ---
 
@@ -14,21 +20,25 @@
 <REPO>
 ```
 
-原因：`fact/`、`backup/README.md` 里的命令示例写的是 `<REPO>`，`tools/*.py` 里有 7 个脚本硬编码了这个路径
-（`batch_wait_sites.py`、`check_fact.py`、`_zz*.py`）。放同名路径就不用改任何东西。
+原因：`fact/` 里的命令示例写的是 `<REPO>`，`tools/*.py` 里还有脚本硬编码了这个路径
+（`batch_wait_sites.py`、`check_fact.py`）。放同名路径就不用改任何东西。
 
 ---
 
-## 二、新电脑必须自备的 4 样（不在包里）
+## 二、必须自备的依赖（仓库里没有）
 
-包里只有 apktool / uber-apk-signer 两个 jar，运行时依赖如下，**换机后要自己装**：
+仓库只放脚本和文档。两个 jar 因体积不入库（apktool 23 MB、uber-apk-signer 3 MB），按版本自行下载：
 
-| 工具 | 原机路径 | 用途 | 备注 |
+| 依赖 | 版本 | 用途 | 来源 |
 |---|---|---|---|
-| JDK 21 | `<JDK>\bin\java.exe` | 跑 apktool、uber-apk-signer | 必须有；装哪都行 |
-| adb | `<ADB>` | 装机 / 拉文件 | 原机不在 PATH，走绝对路径 |
-| Python 3 | `<PYTHON>` | `tools/*.py`、`backup/*.py` | 脚本只用标准库，无第三方依赖 |
-| 7-Zip | `C:\Program Files\7-Zip\7z.exe` | 解本包 / 改 APK 条目 | 系统 `tar` 也能解 |
+| `tools/bin/apktool.jar` | 2.11.1 | 解包 / 回包 | https://github.com/iBotPeaches/Apktool/releases/tag/v2.11.1 |
+| `tools/bin/uber-apk-signer.jar` | 1.3.0 | 签名（v1+v2+v3） | https://github.com/patrickfav/uber-apk-signer/releases/tag/v1.3.0 |
+| JDK | 17 或 21 | 跑上面两个 jar | 任意发行版；不需要 apksigner |
+| adb | platform-tools | 装机 / 拉文件 | Android SDK Platform Tools |
+| Python | 3.8+ | `tools/*.py` | 脚本只用标准库，无第三方依赖 |
+| 7-Zip | 任意 | 改 APK 条目 | 系统 `tar` 也能解 |
+
+下好后放 `tools/bin/`，与下面命令里的路径一致。**版本别乱换**：apktool 2.11.1 能正确处理这个包的 `targetSdkVersion=12` 与 `apktool.yml`，换大版本可能改变回包行为；uber-apk-signer 1.3.0 内置的 `debug.keystore` 决定了签名证书，换版本会让证书变化、`adb install -r` 覆盖安装失败。
 
 装好后**唯一要改的是命令里的这两个变量**：
 
@@ -157,4 +167,4 @@ robocopy <REPO> <目标>\zhiwu /E /R:1 /W:1
 
 1. 读 `AGENTS.md`
 2. 读 `fact/INDEX.md`，**先看「已失效 / 别再试」那一节**，别重走死路
-3. 读 `backup/README.md`，确认回滚路径还能用
+3. 核对 `libSrc.so` 的 stub 状态，对照 `fact/v-pvz2-baseline-libsrc-stub-state.md`（`backup/` 不在仓库里，状态以该结论为准）
