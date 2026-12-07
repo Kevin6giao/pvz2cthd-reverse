@@ -56,8 +56,9 @@
 | `patch_preload.py` | 在游戏 native 库之前加载 `libpvzfast.so` |
 | `patch_scale.py` | 改 `AndroidSurfaceView.onMeasure` 拉伸居中视口 |
 | `patch_httpdata.py` | **废案**：先发空 `ReceivedData` 再 Complete |
-| `patch_netoff.py` | **废案**：让 `Diag_GetNetworkType()` 返回 null，伪装断网 |
+| `patch_netoff.py` | **废案**：让 `Diag_GetNetworkType()` 返回 null，伪装断网（那是诊断日志方法，不是状态机，见下条 `patch_netnotreach.py`） |
 | `patch_netnone.py` | **废案**：同上，另一处注入点 |
+| `patch_netnotreach.py` | **有效**：把 `AndroidHttpProxy.GetNetworkStatus()` 改成恒返回 `0`(NET_NOT_REACHABLE)，native 判离线 → 不发 cloud 请求 + 商店走离线兜底。`--revert` 回滚，幂等。实测见 `fact/v-pvz2-shop-offline-switch.md` |
 | `patch_skipinit.py` | **废案**：整体跳过 `TwApplication.onCreateInit`（直接退出） |
 | `revert_scale.py` | **废案回滚**：撤销 `setScaleX` 拉伸（会破坏 SurfaceView 触摸分发） |
 | `patch_timeout.py` | 压 `SetTimeout` 时长（只把可用时间从 85s 提前到 65s，转圈仍在） |

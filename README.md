@@ -8,8 +8,8 @@
 
 | 目录 | 内容 |
 |---|---|
-| `fact/` | 40+ 条已验证结论，每条四字段（`summary` / `confidence` / `detail` / `evidence`）。`v-` 可行、`x-` 封路、`q-` 存疑、`pending-` 待审。入口见 [`fact/INDEX.md`](fact/INDEX.md) |
-| `tools/` | 57 个脚本：PLT stub patch、ARM32 PIE 交叉引用扫描、字符串提取、MaaFw 驱动、APK 条目替换。逐个说明见 [`tools/README.md`](tools/README.md) |
+| `fact/` | 50 条已验证结论，每条四字段（`summary` / `confidence` / `detail` / `evidence`）。`v-` 可行、`x-` 封路、`q-` 存疑、`pending-` 待审。入口见 [`fact/INDEX.md`](fact/INDEX.md) |
+| `tools/` | 63 个脚本：PLT stub patch、ARM32 PIE 交叉引用扫描、字符串提取、MaaFw 驱动、APK 条目替换、smali 开关补丁。逐个说明见 [`tools/README.md`](tools/README.md) |
 | `tools/hook/` | native hook 的 C 源码（zig 交叉编译 ARM32） |
 | `README-PORT.md` | 换机移植说明：工具链路径、打包耗时、一条命令重建 |
 
@@ -28,6 +28,10 @@
 **无 root 的 frida 路线**。把 frida-gadget 打进 `lib/armeabi/`，`TwApplication.onCreate` 里 `loadLibrary("gadget")`，config 用 `listen 127.0.0.1:27042` + `on_load:resume`，`adb forward` 之后 attach 名为 `Gadget` 的进程。这条路替代了在这个 ROM 上必失败的 `wrap.sh`。
 
 **云端协议是纯文本**。`\x00\x00` + `名称|字段|字段|…` + `\n`，大端 uint16 长度前缀帧，明文 TCP 无 TLS。`0xf6f408` 是唯一发送入口，`0xfb288c` / `0xfb2940` 是按名字查表分发 `S2C_ICloud_*` 的 handler。
+
+**商店打不开不是缺数据，是「在线」判定**。native 的网络状态唯一入口是 JNI `com/popcap/SexyAppFramework/AndroidHttpProxy.GetNetworkStatus()I`（方法名与类名在 `libSrc.so` 的 `.rodata` 0x1751ac8 / 0x1751b20，和 `CreateHttpTransaction` 等同一张 JNI 名称表）。把它改成恒返回 `0`（`NET_NOT_REACHABLE`）后，游戏走离线分支：不再请求已注销的 `cloud.pvz2android.popcap.com.cn`（启动那 35 ms 一次的事务重建风暴跟着消失），商店改用本地兜底商品表**正常打开**，金币三档 / 钻石四档都出，实测购买生效。之前两次「伪装断网」失败，是因为改的 `Diag_GetNetworkType()` 只是诊断日志方法，根本没碰到状态机。
+
+**APK 内的假服务器（无 socket、无 adb reverse）**。在 `AndroidHttpTransaction.run()` 头部插一个 `fakeServe()`：开关文件存在时**永不联网**——有对应响应体就喂进去（三段回调 `FireReceivedResponse` / `FireReceivedData` / `FireTransactionComplete`），没有就回一个空成功。它跑在事务自己的线程上、只读一个小文件，不占端口、拔掉 USB 也能用、不会阻塞 GL 线程。两条硬规矩都是踩出来的：**不要用 `FireTransactionError`**（失败是业务层重发请求的扳机，一用就是 35 ms 一轮的重试风暴）；**不要给 `AndroidHttpTransaction` 新增任何字段**（smali 不校验字段存在性，`iput` 到不存在的字段照样编译签名，运行期抛 `NoSuchFieldError`——它是 `Error`，`catch Exception` 抓不住——构造函数整体失败，于是**一个 HTTP 事务都建不出来而且完全静默**）。
 
 ## 用法
 
