@@ -5,8 +5,11 @@
 # ────────────────────────────────────────────────
 
 # ── 原版 APK 与解包树：PopCap/EA 版权内容，不进开源仓库 ──
+# 注：dec175f/（apktool 解包树）不写在这里，由 .git/info/exclude 接管。
+# 原因：codebase-memory 建图时读本文件，而 repo .gitignore 的排除无法被 .cbmignore 的
+# ! 否定覆盖；放到 .git/info/exclude 后 cbm 才能放行那棵 smali 树。
+# 你自己 clone 后解包出 dec175f，往 .git/info/exclude 也加一行即可。
 /apk175/
-/dec175f/
 /zhiwu/
 /backup/
 /signed/
