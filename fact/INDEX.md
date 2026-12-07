@@ -2,7 +2,8 @@
 
 > 只放**当前仍然成立**的结论（四字段，见 [`_TEMPLATE.md`](_TEMPLATE.md)）。
 > 前缀含义：`v-` 可行 / `x-` 封路 / `q-` 存疑 / `pending-` 待审草稿。
-> 能直接跑的东西在 [`../backup/`](../backup/README.md)。
+> 能直接跑的脚本在 [`../tools/`](../tools/README.md)。`backup/` 里的 so 备份不进仓库，
+> 当前基线的 stub 状态见 [`v-pvz2-baseline-libsrc-stub-state.md`](v-pvz2-baseline-libsrc-stub-state.md)。
 
 ## 一、目标与基线
 

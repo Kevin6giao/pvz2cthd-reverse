@@ -1,11 +1,15 @@
 """Batch-study every pthread wait call site and summarise what each function does."""
 import json
+import os
 import subprocess
 import sys
 
-CLI = r'C:\Users\USER\.dsh\plugins-data\craft-anything\0.6.1\craft-anything-cli.exe'
-SO = r'<REPO>\backup\libSrc.so.original'
-PROJ = r'<REPO>\re'
+# craft-anything CLI：优先环境变量，其次 PATH 里的同名命令
+CLI = os.environ.get('CRAFT_CLI', 'craft-anything-cli')
+# 仓库根下的 backup/ 与 re/，不写死绝对路径
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+SO = os.path.join(ROOT, 'backup', 'libSrc.so.original')
+PROJ = os.path.join(ROOT, 're')
 
 SITES = {
     'pthread_join': ['0x13ed984', '0x13ed9f0', '0x13eda50', '0x1507168', '0x1598b8c', '0x15a063c'],

@@ -2,7 +2,8 @@
 import os
 import re
 
-BASE = r'<REPO>\fact'
+# 仓库根下的 fact/，不写死绝对路径：脚本放哪都能找到自己旁边那棵树
+BASE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'fact')
 SKIP = {'_TEMPLATE.md', 'README.md', 'INDEX.md'}
 REQUIRED = ['summary', 'confidence', 'detail', 'evidence']
 
@@ -17,8 +18,14 @@ for f in files:
         print(f'[FAIL] {f}: no frontmatter')
         ok = False
         continue
-    end = text.index('---', 3)
-    fm = text[3:end]
+    # frontmatter 的结束标记必须是独占一行的 ---。detail 里粘进来的日志可能含 ----- 之类的
+    # 分隔线，用 index() 找 '---' 会在那里提前截断，把后面的字段误判成缺失
+    m = re.search(r'^---\s*$', text[3:], re.M)
+    if not m:
+        print(f'[FAIL] {f}: frontmatter not closed')
+        ok = False
+        continue
+    fm = text[3:3 + m.start()]
     keys = [m.group(1) for m in re.finditer(r'^([a-z_]+):', fm, re.M)]
     missing = [k for k in REQUIRED if k not in keys]
     conf = re.search(r'^confidence:\s*(\S+)', fm, re.M)
@@ -42,7 +49,7 @@ for link in links:
         ok = False
 
 print('\n--- root AGENTS.md ---')
-agents = r'<REPO>\AGENTS.md'
+agents = os.path.join(os.path.dirname(BASE), 'AGENTS.md')
 print('exists:', os.path.exists(agents), os.path.getsize(agents), 'bytes' if os.path.exists(agents) else '')
 
 print('\nRESULT:', 'ALL GOOD' if ok else 'ISSUES FOUND')

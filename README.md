@@ -8,7 +8,7 @@
 
 | 目录 | 内容 |
 |---|---|
-| `fact/` | 43 条已验证结论，每条四字段（`summary` / `confidence` / `detail` / `evidence`）。`v-` 可行、`x-` 封路、`q-` 存疑、`pending-` 待审。入口见 [`fact/INDEX.md`](fact/INDEX.md) |
+| `fact/` | 40+ 条已验证结论，每条四字段（`summary` / `confidence` / `detail` / `evidence`）。`v-` 可行、`x-` 封路、`q-` 存疑、`pending-` 待审。入口见 [`fact/INDEX.md`](fact/INDEX.md) |
 | `tools/` | 57 个脚本：PLT stub patch、ARM32 PIE 交叉引用扫描、字符串提取、MaaFw 驱动、APK 条目替换。逐个说明见 [`tools/README.md`](tools/README.md) |
 | `tools/hook/` | native hook 的 C 源码（zig 交叉编译 ARM32） |
 | `README-PORT.md` | 换机移植说明：工具链路径、打包耗时、一条命令重建 |

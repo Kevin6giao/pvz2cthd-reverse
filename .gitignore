@@ -57,3 +57,8 @@
 .idea/
 Thumbs.db
 desktop.ini
+
+# ── Python 字节码 ──
+__pycache__/
+*.pyc
+*.pyo

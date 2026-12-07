@@ -6,6 +6,8 @@ Follows memory entry L-20261204-102935-ma01:
   - click space == ctrl.resolution (device pixels), frame space is separate
   - frames come back BGR
 """
+import os
+import shutil
 import sys
 import time
 
@@ -14,8 +16,9 @@ from PIL import Image
 from maa.controller import AdbController
 from maa.define import MaaAdbScreencapMethodEnum, MaaAdbInputMethodEnum
 
-ADB = r'<ADB>'
-ADDRESS = 'SERIAL_PLACEHOLDER'
+# adb 路径：优先 $ADB，其次 PATH；设备序列号：优先 $ANDROID_SERIAL（adb devices 里的值）
+ADB = os.environ.get('ADB') or shutil.which('adb') or 'adb'
+ADDRESS = os.environ.get('ANDROID_SERIAL', 'SERIAL_PLACEHOLDER')
 
 SCREENCAP_CHAIN = [
     ('RawWithGzip', MaaAdbScreencapMethodEnum.RawWithGzip),
