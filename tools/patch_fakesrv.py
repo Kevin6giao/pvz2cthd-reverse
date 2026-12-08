@@ -68,19 +68,9 @@ LEN_REAL_METHOD = """.method public GetResponseLength()I
 CTOR_ANCHOR = """    .line 25
     new-instance v1, Ljava/net/URL;
 """
-CTOR_NEW = f"""    {MARK} start the loopback server lazily (port busy -> no-op)
-    :try_start_fs
-    invoke-static {{}}, Lcom/popcap/SexyAppFramework/FakeSrv;->startServer()V
-    :try_end_fs
-    .catch Ljava/lang/Throwable; {{:try_start_fs .. :try_end_fs}} :catch_fs
-
-    goto :fs_ok
-
-    :catch_fs
-    move-exception v6
-
-    :fs_ok
-    {MARK} route every request to the in-APK loopback server
+CTOR_NEW = f"""    {MARK} route every request to the loopback fake server
+    # http://<host>/path -> http://127.0.0.1:8099/<host>/path
+    # (original host becomes the first path segment; one replace covers every endpoint)
     const-string v6, "http://"
 
     const-string v7, "http://127.0.0.1:8099/"
