@@ -85,7 +85,23 @@ FAKE_SERVE = f"""
 
     if-eqz v3, :real
 
-    const-string v6, "/fake_resp_all.bin"
+    iget-object v7, p0, Lcom/popcap/SexyAppFramework/AndroidHttpTransaction;->mRequestBody:[B
+
+    if-eqz v7, :real
+
+    new-instance v8, Ljava/lang/String;
+
+    invoke-direct {{v8, v7}}, Ljava/lang/String;-><init>([B)V
+
+    const-string v9, "V202"
+
+    invoke-virtual {{v8, v9}}, Ljava/lang/String;->contains(Ljava/lang/CharSequence;)Z
+
+    move-result v9
+
+    if-eqz v9, :emptyok
+
+    const-string v6, "/fake_resp_v202.bin"
 
     :have_key
     invoke-virtual {{v1, v6}}, Ljava/lang/String;->concat(Ljava/lang/String;)Ljava/lang/String;
@@ -153,11 +169,71 @@ FAKE_SERVE = f"""
     goto :emptyok
 
     :emptyok
+    const-string v6, "/fake_resp_empty.bin"
+
     const-string v10, "FakeHttp"
 
     const-string v11, "EMPTYOK"
 
     invoke-static {{v10, v11}}, Landroid/util/Log;->i(Ljava/lang/String;Ljava/lang/String;)I
+
+    invoke-virtual {{v1, v6}}, Ljava/lang/String;->concat(Ljava/lang/String;)Ljava/lang/String;
+
+    move-result-object v9
+
+    new-instance v10, Ljava/io/File;
+
+    invoke-direct {{v10, v9}}, Ljava/io/File;-><init>(Ljava/lang/String;)V
+
+    invoke-virtual {{v10}}, Ljava/io/File;->exists()Z
+
+    move-result v9
+
+    if-eqz v9, :vacuum
+
+    :try_start_e
+    new-instance v11, Ljava/io/RandomAccessFile;
+
+    const-string v12, "r"
+
+    invoke-direct {{v11, v10, v12}}, Ljava/io/RandomAccessFile;-><init>(Ljava/io/File;Ljava/lang/String;)V
+
+    invoke-virtual {{v11}}, Ljava/io/RandomAccessFile;->length()J
+
+    move-result-wide v12
+
+    long-to-int v9, v12
+
+    new-array v8, v9, [B
+
+    invoke-virtual {{v11, v8}}, Ljava/io/RandomAccessFile;->readFully([B)V
+
+    invoke-virtual {{v11}}, Ljava/io/RandomAccessFile;->close()V
+    :try_end_e
+    .catch Ljava/lang/Exception; {{:try_start_e .. :try_end_e}} :catch_e
+
+    invoke-direct {{p0}}, Lcom/popcap/SexyAppFramework/AndroidHttpTransaction;->FireReceivedResponse()V
+
+    invoke-direct {{p0, v8, v9}}, Lcom/popcap/SexyAppFramework/AndroidHttpTransaction;->FireReceivedData([BI)V
+
+    invoke-direct {{p0}}, Lcom/popcap/SexyAppFramework/AndroidHttpTransaction;->FireTransactionComplete()V
+
+    const-string v10, "FakeHttp"
+
+    const-string v11, "EMPTYSD"
+
+    invoke-static {{v10, v11}}, Landroid/util/Log;->i(Ljava/lang/String;Ljava/lang/String;)I
+
+    const/4 v0, 0x1
+
+    return v0
+
+    :catch_e
+    move-exception v9
+
+    goto :vacuum
+
+    :vacuum
 
     invoke-direct {{p0}}, Lcom/popcap/SexyAppFramework/AndroidHttpTransaction;->FireReceivedResponse()V
 
@@ -226,7 +302,7 @@ def main():
     SMALI.write_text(text, encoding="utf-8")
 
     chk = SMALI.read_text(encoding="utf-8")
-    for s in ("fakeServe", "fake_resp_all.bin", "SERVED", "EMPTYOK"):
+    for s in ("fakeServe", "fake_resp_v202.bin", "SERVED", "EMPTYOK"):
         assert s in chk, s
     print("[+] applied interposer v2 (per-req response file)")
     print("[+] method count:", chk.count("\n.method "))
