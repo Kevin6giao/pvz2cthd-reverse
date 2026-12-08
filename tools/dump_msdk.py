@@ -1,8 +1,8 @@
 import re
 
 files = [
-    r'dec175\smali\com\talkweb\securitypay\yyb\MsdkCallback.smali',
-    r'dec175\smali\com\talkweb\securitypay\yyb\YYBManager.smali',
+    r'dec175f\smali\com\talkweb\securitypay\yyb\MsdkCallback.smali',
+    r'dec175f\smali\com\talkweb\securitypay\yyb\YYBManager.smali',
 ]
 for p in files:
     s = open(p, encoding='utf-8', errors='replace').read()

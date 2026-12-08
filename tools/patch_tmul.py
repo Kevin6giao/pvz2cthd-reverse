@@ -1,6 +1,6 @@
 """Scale Util_GetElapsedRealtime (native's second-resolution clock) so the
 30s cloud-login timeout elapses almost immediately."""
-p = r'dec175\smali\com\popcap\SexyAppFramework\AndroidGameApp.smali'
+p = r'dec175f\smali\com\popcap\SexyAppFramework\AndroidGameApp.smali'
 s = open(p, encoding='utf-8').read()
 
 if 'TMUL' in s:

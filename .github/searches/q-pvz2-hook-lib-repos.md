@@ -1,0 +1,8 @@
+---
+summary: PvZ2 的 native 注入库有 7 个现成模板，其中 `BreakfastBrainz2/PVZ2ExampleMod` 是 **9.4.1 ARMv7a**（与本项目 1.7.5 同架构）+ Cydia Substrate + joeyjurjens smali lib loader，`pabalochkes/libSCT` 是 Dobby 封装，两者最值得照抄
+confidence: inferred
+detail: 触发条件是本项目要用 `.plt` stub 之外的手段改 native（现有 `v-pvz2-native-hook-plt` 只覆盖间接调用改不动的情况）。`pvz2 hook` 查询 7 条命中，按可用性排序：`pabalochkes/libSCT`（Dobby，自带 `external/Dobby` + CMake，结构最干净）；`BreakfastBrainz2/PVZ2ExampleMod`（Cydia Substrate，9.4.1 **ARMv7a** 的地址与函数定义为 README 明写，另带 smali lib loader，README 明确反驳「code injection 不稳定」的说法）；`hahaitsrose/pvz2-lib-valerie`（9.6.1，自带 `SexyAppFramework/` 头与 `hook.vcxproj`）；`jaykrow/pvz2-experimental`（9.4 手法集合，README 自述非可复用成品）；`PvZ2-Libberals/SoggyLib`（9.6.1 ARM64，依赖 SnowieLib，`offsets.h` 版本化写法值得照搬）；`MeteorFlower/RestructedLogic_Lite` 与 `Endlin-Boeingstein/RestructedLogic`（VS 里用的 hook 工程模板）；`CongJian833/PvZ2-lzt-settings-framework` 与 `PvZ2-MaxZoomHook`（设置页自定义 Tab、视口/黑边）。正确做法是先看 PVZ2ExampleMod 的 loader 接法（smali 里 `System.loadLibrary` + 库名分离），再决定用 Substrate 还是 Dobby——本项目已有 `v-pvz2-frida-gadget-works` 的 gadget 路线，这两条是它的替代而不是替代它的必要项。试过但不行：① `pvz2 frida` 仓库维度只有 1 条命中，就是本项目自己的 `Kevin6giao/pvz2cthd-reverse`，没有第三方 1.7.5 材料；② `pvz2 cheat` → 0 结果
+evidence: $ https://github.com/search?q=pvz2+hook&type=repositories → 7 results；$ https://github.com/BreakfastBrainz2/PVZ2ExampleMod → README 原文 `All of the addresses and function definitions are from PvZ2 9.4.1's ARM-v7a lib`；$ https://github.com/pabalochkes/libSCT → 文件树 `external/Dobby`、`src`、`CMakeLists.txt`；$ https://github.com/search?q=pvz2+frida&type=repositories → 1 result（`Kevin6giao/pvz2cthd-reverse`）
+---
+
+见 [`../INDEX.md`](../INDEX.md)。注入侧结论未在本机验证，`q-` 不做 `v-` 升级，等真编出一次再改名。

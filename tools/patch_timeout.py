@@ -1,6 +1,6 @@
 import sys
 
-p = r'dec175\smali\com\popcap\SexyAppFramework\AndroidHttpTransaction.smali'
+p = r'dec175f\smali\com\popcap\SexyAppFramework\AndroidHttpTransaction.smali'
 s = open(p, encoding='utf-8').read()
 old = """    mul-int/lit16 v1, p1, 0x3e8
 

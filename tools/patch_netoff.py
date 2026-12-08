@@ -3,7 +3,7 @@ ACCESS_NETWORK_STATE permission is stripped from the manifest."""
 import re
 
 # 1) Diag_GetNetworkType -> null
-p = r'dec175\smali\com\popcap\SexyAppFramework\AndroidGameApp.smali'
+p = r'dec175f\smali\com\popcap\SexyAppFramework\AndroidGameApp.smali'
 s = open(p, encoding='utf-8').read()
 if 'NETOFF' not in s:
     old = """.method public Diag_GetNetworkType()Ljava/lang/String;
@@ -33,7 +33,7 @@ else:
     print('smali already patched')
 
 # 2) strip ACCESS_NETWORK_STATE
-mp = r'dec175\AndroidManifest.xml'
+mp = r'dec175f\AndroidManifest.xml'
 m = open(mp, encoding='utf-8').read()
 tok = '<uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>'
 n = m.count(tok)

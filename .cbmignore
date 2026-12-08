@@ -52,3 +52,18 @@
 !tools/
 !example/
 !test/
+
+# ── 运行时产物（自动补齐 2026-12-08）──
+/.playwright-cli/
+/.codebase-memory/
+/node_modules/
+__pycache__/
+*.pyc
+*.db-wal
+*.db-shm
+*.log
+/dist/
+
+# ── 纯产物：截图/解包工作区/签名包/备份（真源码在 dec175f 与根） (2026-12-08) ──
+/shots/
+/work/

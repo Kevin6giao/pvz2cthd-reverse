@@ -1,6 +1,6 @@
 """Also fire an empty ReceivedData before Complete so native's listener sees a
 full response sequence (Response -> Data -> Complete) instead of stopping at Complete."""
-p = r'dec175\smali\com\popcap\SexyAppFramework\AndroidHttpTransaction.smali'
+p = r'dec175f\smali\com\popcap\SexyAppFramework\AndroidHttpTransaction.smali'
 s = open(p, encoding='utf-8').read()
 
 if 'FAKE_DATA' in s:

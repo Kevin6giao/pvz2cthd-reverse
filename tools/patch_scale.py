@@ -2,7 +2,7 @@
 across an ultra-wide screen via View.setScaleX (no native change needed)."""
 import re
 
-p = r'dec175\smali\com\popcap\SexyAppFramework\AndroidSurfaceView.smali'
+p = r'dec175f\smali\com\popcap\SexyAppFramework\AndroidSurfaceView.smali'
 s = open(p, encoding='utf-8').read()
 
 start = s.index('.method protected onMeasure(II)V')

@@ -1,7 +1,7 @@
 """Instrument Config_ConfigReadBoolean/String so we can log every native config key."""
 import re
 
-p = r'dec175\smali\com\popcap\SexyAppFramework\AndroidGameApp.smali'
+p = r'dec175f\smali\com\popcap\SexyAppFramework\AndroidGameApp.smali'
 s = open(p, encoding='utf-8').read()
 
 if 'PVZCFG' in s:

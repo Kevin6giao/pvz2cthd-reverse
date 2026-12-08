@@ -1,4 +1,4 @@
-p = r'dec175\AndroidManifest.xml'
+p = r'dec175f\AndroidManifest.xml'
 s = open(p, encoding='utf-8').read()
 token = '<uses-permission android:name="android.permission.INTERNET"/>'
 n = s.count(token)

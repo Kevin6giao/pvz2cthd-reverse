@@ -5,7 +5,7 @@ which is the "服务器通讯中" spinner. Reporting a clean, empty success stop
 """
 import re
 
-p = r'dec175\smali\com\popcap\SexyAppFramework\AndroidHttpTransaction.smali'
+p = r'dec175f\smali\com\popcap\SexyAppFramework\AndroidHttpTransaction.smali'
 s = open(p, encoding='utf-8').read()
 
 if 'FAKE_SUCCESS' in s:

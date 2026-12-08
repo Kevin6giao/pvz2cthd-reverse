@@ -6,12 +6,14 @@
 
 1. 读 [`fact/INDEX.md`](fact/INDEX.md) —— 本项目已确认的结论（`v-` 可行 / `x-` 封路 / `q-` 存疑），**先看"已失效 / 别再试"那一节**，别重走死路。
 2. 读 [`backup/README.md`](backup/README.md) —— 当前能玩的 APK 在哪、怎么一条命令回滚。
+3. 要上 GitHub 找方案时，先读 [`.github/searches/INDEX.md`](.github/searches/INDEX.md) —— 外部检索过的结论（四字段，`v-/q-/x-` 前缀），别重复搜已经判 0 的说法。
 
 ## 目录
 
 | 目录 | 放什么 |
 |---|---|
 | `fact/` | 仍然成立的结论，四字段（[`_TEMPLATE.md`](fact/_TEMPLATE.md)），带 `v-/x-/q-` 前缀 |
+| `.github/searches/` | `github-search` 每次检索的落盘（四字段，与 `fact/` 同格式）；外部事实在这里，本项目做法仍在 `fact/` |
 | `backup/` | 已验证可用的 APK、原始 `libSrc.so`、打补丁与替换脚本 |
 | `tools/` | 一次性/可复用脚本（apktool 封装、PLT patch、MaaFw driver…） |
 | `tools/hook/` | native hook 的 C 源码与编译产物（zig 交叉编译 ARM32） |

@@ -26,7 +26,7 @@ import java.net.Socket;
  * Compiled with javac + d8 and shipped as an extra classesN.dex: handwriting this class
  * in smali made it fail ART verification, which took the whole referencing method down.
  */
-public class FakeSrv extends Thread {
+public class FakeSrv implements Runnable {
 
     private static final int PORT = 8099;
     private static final String DIR = "/data/data/com.popcap.pvz2cthd/files/";
@@ -50,10 +50,10 @@ public class FakeSrv extends Thread {
             log("already running");
             return;
         }
-        FakeSrv t = new FakeSrv();
-        t.setName("FakeSrv");
+        sInstance = new FakeSrv();
+        // same shape as AndroidHttpTransaction.Start(): new Thread(runnable).start()
+        Thread t = new Thread(sInstance, "FakeSrv");
         t.setDaemon(true);
-        sInstance = t;
         t.start();
         log("thread started");
     }
