@@ -19,6 +19,7 @@
 /shots/
 /re/
 .playwright-cli/
+/.codebase-memory/
 
 # ── 大二进制（即使放在未忽略目录里也挡住） ──
 *.apk
