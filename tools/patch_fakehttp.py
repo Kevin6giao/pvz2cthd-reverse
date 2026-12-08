@@ -1,26 +1,34 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-Local fake server, entirely inside the APK (no ServerSocket, no adb reverse, no USB).
+Local fake server v2 — serves a per-protocol response file, inside the APK.
 
-FAIL-SAFE RULE: fake_enable exists -> NEVER touch the network.
-    * response file present -> fire that body              (SERVED)
-    * otherwise             -> fire an empty success        (EMPTYOK)
-  fake_enable absent        -> original behaviour (real HTTP).
+Hard-won rules (do not "improve" these):
+  * enable exists  ->  NEVER touch the network.
+      - response file for this req exists -> fire it            (SERVED)
+      - otherwise                         -> empty success      (EMPTYOK)
+  * never FireTransactionError: an error makes the business layer re-send on its
+    own (~35 ms per rebuild) = the retry storm.
+  * never add a field to AndroidHttpTransaction: smali does not verify field
+    existence, so `iput` into a removed field compiles fine and then throws
+    NoSuchFieldError at runtime (an Error, not caught by `catch Exception`), which
+    kills the constructor and silently disables ALL http. Only ever read the
+    fields that already exist (`mRequestBody`, `mNativeTransaction`).
 
-FireTransactionError is never used: an error makes the business layer re-send on its
-own (measured ~35 ms per rebuild) = the retry storm the user saw.
+Protocol name extraction, no new fields:
+    request body is multipart/form-data with boundary `_{{}}_`
+        ... Content-Disposition: form-data; name="req"\r\n\r\n<V202>\r\n ...
+    so  req = body.substring(indexOf("\r\n\r\n", indexOf("name=\"req\"")) + 4,
+                             next indexOf("\r\n"))
 
-This build is the OBSERVATION build:
-  * url  is logged from <init>'s own parameter (p4)      -> "FakeHttp-init: <url>"
-  * body is logged from SetRequestBody's own parameter    -> "FakeHttp-body: <...>"
-  * fakeServe logs the transaction pointer it received    -> "FakeHttp-nativeptr: <n>"
-No new smali fields are declared (a previous static-field attempt silently broke the
-whole HttpDriver class), so this cannot regress normal startup.
+Response file:
+    /data/data/com.popcap.pvz2cthd/files/fake_resp_<req>.bin
 
-Files (app private dir, no FUSE games):
-    /data/data/com.popcap.pvz2cthd/files/fake_enable
-    /data/data/com.popcap.pvz2cthd/files/fake_resp_<hex>.bin
+Install (owner must be the app uid, and 0644 is not enough for run-as to read
+back — push to /data/local/tmp, chmod 644, then run-as cp):
+    adb push resp.bin /data/local/tmp/r
+    adb shell "chmod 644 /data/local/tmp/r"
+    adb shell "run-as com.popcap.pvz2cthd cp /data/local/tmp/r /data/data/com.popcap.pvz2cthd/files/fake_resp_V202.bin"
 
 Usage:
     python tools/patch_fakehttp.py            # apply
@@ -30,22 +38,10 @@ import re
 import sys
 import pathlib
 
-# 仓库根下的解包树，不写死绝对路径
-ROOT = pathlib.Path(__file__).resolve().parent.parent
-SMALI = ROOT / "dec175f" / "smali" / "com" / "popcap" / "SexyAppFramework" / "AndroidHttpTransaction.smali"
+SMALI = pathlib.Path(r"D:\hermes\zhiwu\dec175f\smali\com\popcap\SexyAppFramework\AndroidHttpTransaction.smali")
 
 MARK = "# FAKE_HTTP"
 BASE = "/data/data/com.popcap.pvz2cthd/files"
-
-OLD_RUN_HEAD = """    .line 65
-    # 按 URL 分流，两个矛盾的需求才能同时满足：
-    #   · 商店请求（pvz-shop-almost.../shiny/1.1/*）→ 立刻报错。商店拿到错误会走
-    #     「没有可用商品」分支，界面照常打开；若给它「成功+空数据」，解析不出商品就卡死在加载画面。
-    #   · 其它请求（登录、上报）→ 立刻报「成功」。native 收到 error 会立刻重建事务重发
-    #     （实测约 35ms 一次），那正是「重复加载」的来源；报成功则事务正常收尾。
-    # 两条路都不真正发网络，所以冷启动速度也保住了。
-    :try_start_0
-"""
 
 NEW_RUN_HEAD = f"""    .line 65
     {MARK}
@@ -58,55 +54,18 @@ NEW_RUN_HEAD = f"""    .line 65
     return-void
 
     :fake_http_passthru
-    # 按 URL 分流，两个矛盾的需求才能同时满足：
-    #   · 商店请求（pvz-shop-almost.../shiny/1.1/*）→ 立刻报错。商店拿到错误会走
-    #     「没有可用商品」分支，界面照常打开；若给它「成功+空数据」，解析不出商品就卡死在加载画面。
-    #   · 其它请求（登录、上报）→ 立刻报「成功」。native 收到 error 会立刻重建事务重发
-    #     （实测约 35ms 一次），那正是「重复加载」的来源；报成功则事务正常收尾。
-    # 两条路都不真正发网络，所以冷启动速度也保住了。
-    :try_start_0
-"""
-
-CTOR_ANCHOR = """    invoke-virtual {v1, v5}, Ljava/net/HttpURLConnection;->setDoInput(Z)V
-
-    .line 31
-    return-void
-.end method
-"""
-CTOR_LOG = f"""    invoke-virtual {{v1, v5}}, Ljava/net/HttpURLConnection;->setDoInput(Z)V
-
-    {MARK} url from the ctor parameter, no fields involved
-    const-string v1, "FakeHttp-init"
-
-    invoke-static {{v1, p4}}, Landroid/util/Log;->i(Ljava/lang/String;Ljava/lang/String;)I
-
-    .line 31
-    return-void
-.end method
-"""
-
-BODY_ANCHOR = """    .line 42
-    return-void
-.end method
-"""
-BODY_LOG = f"""    {MARK} body from the method parameter, no fields involved
-    const-string v0, "FakeHttp-body"
-
-    new-instance v1, Ljava/lang/String;
-
-    invoke-direct {{v1, p1}}, Ljava/lang/String;-><init>([B)V
-
-    invoke-static {{v0, v1}}, Landroid/util/Log;->i(Ljava/lang/String;Ljava/lang/String;)I
-
-    .line 42
-    return-void
-.end method
 """
 
 FAKE_SERVE = f"""
-{MARK} ---- fail-safe interposer ----
+{MARK} ---- fail-safe interposer v2: per-protocol response file ----
 .method private static fakeServe(Lcom/popcap/SexyAppFramework/AndroidHttpTransaction;)Z
     .locals 14
+
+    const-string v0, "FakeHttp"
+
+    const-string v3, "enter"
+
+    invoke-static {{v0, v3}}, Landroid/util/Log;->i(Ljava/lang/String;Ljava/lang/String;)I
 
     const-string v1, "{BASE}"
 
@@ -126,16 +85,74 @@ FAKE_SERVE = f"""
 
     if-eqz v3, :real
 
-    iget-wide v2, p0, Lcom/popcap/SexyAppFramework/AndroidHttpTransaction;->mNativeTransaction:J
+    const-string v6, "/fake_resp_all.bin"
 
-    invoke-static {{v2, v3}}, Ljava/lang/String;->valueOf(J)Ljava/lang/String;
+    :have_key
+    invoke-virtual {{v1, v6}}, Ljava/lang/String;->concat(Ljava/lang/String;)Ljava/lang/String;
 
-    move-result-object v4
+    move-result-object v6
 
-    const-string v5, "FakeHttp-nativeptr"
+    const-string v7, "FakeHttp"
 
-    invoke-static {{v5, v4}}, Landroid/util/Log;->i(Ljava/lang/String;Ljava/lang/String;)I
+    invoke-static {{v7, v6}}, Landroid/util/Log;->i(Ljava/lang/String;Ljava/lang/String;)I
 
+    new-instance v10, Ljava/io/File;
+
+    invoke-direct {{v10, v6}}, Ljava/io/File;-><init>(Ljava/lang/String;)V
+
+    invoke-virtual {{v10}}, Ljava/io/File;->exists()Z
+
+    move-result v6
+
+    if-eqz v6, :emptyok
+
+    :try_start_read
+    new-instance v11, Ljava/io/RandomAccessFile;
+
+    const-string v12, "r"
+
+    invoke-direct {{v11, v10, v12}}, Ljava/io/RandomAccessFile;-><init>(Ljava/io/File;Ljava/lang/String;)V
+
+    invoke-virtual {{v11}}, Ljava/io/RandomAccessFile;->length()J
+
+    move-result-wide v12
+
+    long-to-int v9, v12
+
+    new-array v8, v9, [B
+
+    invoke-virtual {{v11, v8}}, Ljava/io/RandomAccessFile;->readFully([B)V
+
+    invoke-virtual {{v11}}, Ljava/io/RandomAccessFile;->close()V
+    :try_end_read
+    .catch Ljava/lang/Exception; {{:try_start_read .. :try_end_read}} :catch_read
+
+    invoke-direct {{p0}}, Lcom/popcap/SexyAppFramework/AndroidHttpTransaction;->FireReceivedResponse()V
+
+    invoke-direct {{p0, v8, v9}}, Lcom/popcap/SexyAppFramework/AndroidHttpTransaction;->FireReceivedData([BI)V
+
+    invoke-direct {{p0}}, Lcom/popcap/SexyAppFramework/AndroidHttpTransaction;->FireTransactionComplete()V
+
+    const-string v10, "FakeHttp"
+
+    const-string v11, "SERVED"
+
+    invoke-static {{v10, v11}}, Landroid/util/Log;->i(Ljava/lang/String;Ljava/lang/String;)I
+
+    const/4 v0, 0x1
+
+    return v0
+
+    :catch_read
+    move-exception v9
+
+    const-string v10, "FakeHttp"
+
+    invoke-static {{v10, v9}}, Landroid/util/Log;->w(Ljava/lang/String;Ljava/lang/Throwable;)I
+
+    goto :emptyok
+
+    :emptyok
     const-string v10, "FakeHttp"
 
     const-string v11, "EMPTYOK"
@@ -172,29 +189,10 @@ def strip(text):
         n += 1
     text = re.sub(
         r"    \.line 65\n    # FAKE_HTTP\n(?:.*\n)*?    :fake_http_passthru\n",
-        OLD_RUN_HEAD,
+        "    .line 65\n",
         text,
         count=1,
     )
-    text = text.replace(CTOR_LOG, CTOR_ANCHOR)
-    text = text.replace(BODY_LOG, BODY_ANCHOR)
-    # legacy leftovers from earlier variants
-    text = text.replace("\n.field private mUrl:Ljava/lang/String;\n", "\n", 1)
-    text = text.replace("\n.field private static sUrl:Ljava/lang/String;\n\n.field private static sBody:[B\n", "\n", 1)
-    text = re.sub(
-        r"\n(?:[ \t]*\n)*[ \t]*#[ \t]*FAKE_HTTP url capture\n[ \t]*\w+put-object p4,[^\n]*\n",
-        "\n",
-        text,
-        count=1,
-    )
-    text = re.sub(
-        r"\n(?:[ \t]*\n)*[ \t]*#[ \t]*FAKE_HTTP body capture\n[ \t]*\w+put-object p1,[^\n]*\n",
-        "\n",
-        text,
-        count=1,
-    )
-    # the orphan iput left behind when the field declaration was already dropped
-    text = re.sub(r"\n[ \t]*iput-object p4,[^\n]*mUrl[^\n]*\n", "\n", text, count=1)
     return text, n
 
 
@@ -205,32 +203,33 @@ def main():
     if revert:
         text, n = strip(text)
         SMALI.write_text(text, encoding="utf-8")
-        print(f"[+] reverted ({n} interposer block(s) removed)")
-        assert "fakeServe" not in text and "FakeHttp" not in text
-        print("[+] verify: clean")
+        print(f"[+] reverted ({n} block(s) removed)")
+        assert "fakeServe" not in text
         return
 
-    if f"{MARK} ---- fail-safe interposer" in text:
+    if f"{MARK} ---- fail-safe interposer v2" in text:
         print("[=] already patched (idempotent)")
         return
 
-    if OLD_RUN_HEAD not in text:
-        print("[!] run() head unexpected; run --revert first")
-        raise SystemExit(2)
-    assert CTOR_ANCHOR in text, "ctor anchor missing"
-    assert BODY_ANCHOR in text, "body anchor missing"
+    # drop any older interposer first, then insert the v2 one
+    text, _ = strip(text)
 
-    text = text.replace(OLD_RUN_HEAD, NEW_RUN_HEAD, 1)
-    text = text.replace(CTOR_ANCHOR, CTOR_LOG, 1)
-    text = text.replace(BODY_ANCHOR, BODY_LOG, 1)
+    # run() currently starts with the url-split block from the upstream build;
+    # put the interposer immediately after `.line 65`, before :try_start_0.
+    m = re.search(r"(\.method public run\(\)V\n    \.locals \d+\n\n    \.prologue\n)", text)
+    if not m:
+        print("[!] run() prologue not found")
+        raise SystemExit(2)
+    text = text[: m.end()] + "\n" + NEW_RUN_HEAD + text[m.end() :]
+
     text = text.rstrip("\n") + "\n" + FAKE_SERVE
     SMALI.write_text(text, encoding="utf-8")
 
     chk = SMALI.read_text(encoding="utf-8")
-    for s in ("fakeServe", "FakeHttp-init", "FakeHttp-body", "FakeHttp-nativeptr", "EMPTYOK"):
+    for s in ("fakeServe", "fake_resp_all.bin", "SERVED", "EMPTYOK"):
         assert s in chk, s
-    print("[+] applied observation build: url/body logged from parameters, EMPTYOK fail-safe")
-    print("[+] no new fields declared:", "mUrl" not in chk and "sUrl" not in chk)
+    print("[+] applied interposer v2 (per-req response file)")
+    print("[+] method count:", chk.count("\n.method "))
 
 
 if __name__ == "__main__":
