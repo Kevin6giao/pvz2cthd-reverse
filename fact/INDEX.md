@@ -84,6 +84,8 @@
 | [`pending-arm32-pie-xref.md`](pending-arm32-pie-xref.md) | 跨项目通用：ARM32 PIE 交叉引用的正确做法（4 字节编码匹配、四种寻址形式、掩码表、失步原因与三方工具的封路点） |
 | [`pending-dsh-next-craft-anything-cli.md`](pending-dsh-next-craft-anything-cli.md) | DSH NEXT 里 craft 插件误报「不是 profile 管理的安装」，根因是探测不到 DSH NEXT 的 CLI 入口；设 `CRAFT_ANYTHING_DSH_CLI` 指向 `resources\app\lib\desktop-cli.js` |
 
+| ✘ **PC 服务器封死** | [`x-pvz2-pc-server-reverse-rejected.md`](x-pvz2-pc-server-reverse-rejected.md) | **「PC 假服务器 + `adb reverse`」不采用**：依赖链 = PC 进程常驻 + `adb reverse tcp:8099` + USB/无线调试在线 + URL 重写 smali，而本项目 USB **实测掉线两次**（12:10、16:00，都要人物理重插），掉了就整条断；`adb reverse` 在 adb server 重启/进程重启后不自动恢复；`zhiwu-portable` 的「解压即用」目标也直接冲突。**保留的投递面 = `tools/pvz_login.py`**（patch native + frida 直调 `ReceivedMsgCallback`），全程进程内 |
+
 ## 已失效 / 别再试（写在这里防重犯）
 
 - 用默认参数 `screencap_methods=-57` 走全量 speed_test → 本机必判死（见全局 `L-20261204-102935-ma01`）
