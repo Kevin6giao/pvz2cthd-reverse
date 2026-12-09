@@ -90,6 +90,7 @@
 
 | ✘ **pvzfast 通道无效** | [`x-pvz2-pvzfast-so-never-loaded.md`](x-pvz2-pvzfast-so-never-loaded.md) | **`libpvzfast.so` 从没被加载过**：`TwApplication.onCreate` 的 `loadLibrary("pvzfast")` 被空 `catch Throwable` 包着，`run-as cat /proc/<pid>/maps` 同一次 dump 里 `libSrc`/`libgadget` 都在、**没有 pvzfast** → 「往 libpvzfast 塞代码」建立在错误前提上 |
 | ？ **syscall-only so** | [`q-pvz2-syscall-only-so.md`](q-pvz2-syscall-only-so.md) | zig `-nostdlib` 能编出零外部符号的 side-car（全走 `svc #0`，靠 `/proc/self/maps` 找 base，inline hook `0xF798EC` 前 2 条无 PC 相对可照抄）——**已编成 21 KB，但未验证 linker 是否接受、`mprotect` RX 是否被 SEAndroid 拒** |
+| ✔ **无设备可测** | [`v-host-side-test-harness.md`](v-host-side-test-harness.md) | **不开机也能验三件**：ELF 静态校验（`.init_array`=`pvzfast_init`、`.dynamic` tag 与原版对照、4 段 `PT_LOAD` align 一致）、maps 解析单测（同逻辑编 x86_64 在 WSL 跑，3 用例全过）、构建链（zig→swap_lib→签名）。**测不了**：ARM trampoline、SEAndroid 的 RX 授权、`loadLibrary` 真实失败原因 |
 ## 已失效 / 别再试（写在这里防重犯）
 
 - 用默认参数 `screencap_methods=-57` 走全量 speed_test → 本机必判死（见全局 `L-20261204-102935-ma01`）
