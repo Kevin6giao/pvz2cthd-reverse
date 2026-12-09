@@ -86,6 +86,8 @@
 
 | ✘ **PC 服务器封死** | [`x-pvz2-pc-server-reverse-rejected.md`](x-pvz2-pc-server-reverse-rejected.md) | **「PC 假服务器 + `adb reverse`」不采用**：依赖链 = PC 进程常驻 + `adb reverse tcp:8099` + USB/无线调试在线 + URL 重写 smali，而本项目 USB **实测掉线两次**（12:10、16:00，都要人物理重插），掉了就整条断；`adb reverse` 在 adb server 重启/进程重启后不自动恢复；`zhiwu-portable` 的「解压即用」目标也直接冲突。**保留的投递面 = `tools/pvz_login.py`**（patch native + frida 直调 `ReceivedMsgCallback`），全程进程内 |
 
+| ✘ **gadget 自加载封死** | [`x-pvz2-gadget-autoscript-blocked.md`](x-pvz2-gadget-autoscript-blocked.md) | **gadget 的 `script` 自加载不可用**：config 加 `"script":{"path":...}` 后，**空脚本 / 一行注释 / console.log+setInterval 全部 `EXIT_SELF`**（16:33 pid 7822、16:36 pid 9113、16:37 pid 9686）→ 检测的是「启动期加载脚本」这个行为，不是脚本内容。同一 APK 去掉 `script`、由 PC 运行期 attach 则完全正常（151 请求）。**所以「APK 内自带应答机、不连 PC」不成立** |
+
 ## 已失效 / 别再试（写在这里防重犯）
 
 - 用默认参数 `screencap_methods=-57` 走全量 speed_test → 本机必判死（见全局 `L-20261204-102935-ma01`）
