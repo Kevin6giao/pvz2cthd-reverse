@@ -4,6 +4,9 @@
 
 | 文件 | 一句话结论 |
 |---|---|
+| [`v-dobby-arm32-inline-hook.md`](v-dobby-arm32-inline-hook.md) | `jmpews/Dobby` 支持 ARM/ARM64 + Android，且有预编译产物 → 进程内 inline hook 的现成方案 |
+| [`v-elfhook-dlopen-base.md`](v-elfhook-dlopen-base.md) | `asLody/ElfHook`：拦 dlopen 拿 base 的套路 + SEAndroid 下 `PROT_EXEC\|PROT_WRITE` 同置会异常 |
+| [`x-pvz2cthd-no-third-party.md`](x-pvz2cthd-no-third-party.md) | `pvz2cthd` 全网只有本项目自己的仓库；中国版 1.7.5 没有第三方材料 |
 | [`q-pvz2-structdata-value-types.md`](q-pvz2-structdata-value-types.md) | `ValueType` 枚举 `SD_NULL..SD_JSON` 补齐 type1/3/5，剩余 2/4/6/7 可直接填；`ReadFromBuffer` 要求 magic `0x50435344`、`version<4` |
 | [`q-pvz2-httprequest-frame-and-v202.md`](q-pvz2-httprequest-frame-and-v202.md) | V202 每秒重发的根因：失败帧 `i` 对 V202 不填本地消息 ID；发包外层 `trace=VerifyReceipt11 / url / formData{req,e,ev:1}` |
 | [`q-pvz2-s2c-icloud-keys.md`](q-pvz2-s2c-icloud-keys.md) | 35 个 `S2C_ICloud_*.cpp` 给出协议反射短名，签到 `nrl/ds/gdl/bl`、登录 15 字段可直抄 |
@@ -18,3 +21,6 @@
 | `repo:jaykrow/pvz2-experimental Network` | 0 files | 该库只做玩法 hook |
 | `repo:evilhack28/PvZ2C_Decomp NetworkUdp` | 0 files | decomp 无 UDP 层 |
 | `pvz2 frida`（repositories） | 1 | 唯一命中是本项目自己的 `Kevin6giao/pvz2cthd-reverse`，没有第三方 1.7.5 材料 |
+| `pvz2cthd`（repositories） | 1 | 同上，只有本项目 |
+| `inline hook arm32 in:name` | 0 | 长句陷阱，改用 `dobby in:name` 立刻出货 |
+| `android inline hook no root in:name` | 0 | 同上，缩成 `dobby` / `dlopen hook android in:readme` |
