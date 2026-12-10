@@ -4,6 +4,8 @@
 
 | 查询串 | type | 结果数 |
 |---|---|---|
+| `repo:evilhack28/PvZ2C_Decomp ServiceRequestCompleted` | code | 14 files |
+| `repo:evilhack28/PvZ2C_Decomp NetworkMgr Update` | code | 21 files |
 | `repo:evilhack28/PvZ2C_Decomp ChristmasRebate` | code | 3 files |
 | `repo:evilhack28/PvZ2C_Decomp S2C_ICloud_DailySignInfo` | code | 3 files |
 | `repo:evilhack28/PvZ2C_Decomp INetworkData` | code | 100 files |

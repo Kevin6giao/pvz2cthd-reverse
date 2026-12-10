@@ -21,6 +21,8 @@
 | [`q-scrcpy-stream-frame-source.md`](q-scrcpy-stream-frame-source.md) | 低延迟帧源只能走 scrcpy H.264 流（本机 5.0.1 可连 Android 16），参考 pyscrcpy；未实测延迟 |
 | [`q-maafw-pipeline-json-recognition.md`](q-maafw-pipeline-json-recognition.md) | MaaFw Pipeline（JSON recognition+action+next）可替手写轮询；Python 侧只 post_bundle + post_task |
 
+| [`q-pvz2-netmgr-frame-consume-path.md`](q-pvz2-netmgr-frame-consume-path.md) | 应答帧消费点在 `NetworkMgr::Update()`：`ReceivedMsgCallback` 只 `PushAPacket` 入队，派发在 `Update` 里 `CheckGetAPackage` → `ProcessMsg`（对应 native `0x1328CB8` 入队 / `0xF97354` 处理） |
+
 ## 已失效 / 别再搜
 
 | 说法 | 结果 | 说明 |
