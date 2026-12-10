@@ -20,6 +20,8 @@
 #define NR_mprotect 125
 #define NR_mmap2 192
 #define NR_nanosleep 162
+#define NR_openat 322
+#define AT_FDCWD (-100)
 
 static long sys6(long n, long a, long b, long c, long d, long e, long f) {
     register long r7 __asm__("r7") = n;
@@ -36,8 +38,14 @@ static long sys6(long n, long a, long b, long c, long d, long e, long f) {
     return r0;
 }
 #define SYSCALL(n, a, b, c, d, e, f) sys6((n), (long)(a), (long)(b), (long)(c), (long)(d), (long)(e), (long)(f))
+
+/* ARM cacheflush lives in libc; provide our own so the so has zero undefined symbols */
+void __clear_cache(void *begin, void *end) {
+    sys6(0x0f0002L, 0, (long)begin, (long)end, 0, 0, 0);
+}
 #define SYS_write(fd, buf, n) SYSCALL(NR_write, fd, buf, n, 0, 0, 0)
 #define SYS_open(p, fl) SYSCALL(NR_open, p, fl, 0, 0, 0, 0)
+#define SYS_openat(p, fl) SYSCALL(NR_openat, AT_FDCWD, p, fl, 0, 0, 0)
 #define SYS_close(fd) SYSCALL(NR_close, fd, 0, 0, 0, 0, 0)
 #define SYS_read(fd, buf, n) SYSCALL(NR_read, fd, buf, n, 0, 0, 0)
 #define SYS_mprotect(a, l, p) SYSCALL(NR_mprotect, a, l, p, 0, 0, 0)
@@ -48,7 +56,7 @@ static unsigned long slen(const char *s) { unsigned long n = 0; while (s && s[n]
 #define O_WRONLY 1
 #define O_CREAT 0x40
 #define O_APPEND 0x400
-static const char LOGPATH[] = "/data/data/com.popcap.pvz2cthd/files/hook.log";
+static const char LOGPATH[] = "/sdcard/Android/data/com.popcap.pvz2cthd/files/hook.log";
 
 static void log2(const char *a, const char *b) {
     long fd = SYS_open(LOGPATH, O_WRONLY | O_CREAT | O_APPEND);
@@ -92,7 +100,12 @@ int nanosleep(const struct timespec *req, struct timespec *rem) {
 
 /* ---- find libSrc.so base by parsing /proc/self/maps ---- */
 
-static char g_maps[65536];
+__attribute__((visibility("default"))) int g_dbg_open = -999;
+__attribute__((visibility("default"))) int g_dbg_read = -999;
+__attribute__((visibility("default"))) int g_dbg_found = -999;
+__attribute__((visibility("default"))) int g_dbg_c0 = -999;
+__attribute__((visibility("default"))) int g_dbg_contains = -999;
+static char g_maps[262144];
 
 static int hexv(char c) {
     if (c >= '0' && c <= '9') return c - '0';
@@ -114,22 +127,32 @@ static unsigned long parse_hex(const char **pp) {
     return v;
 }
 
-static int contains(const char *hay, const char *needle) {
-    for (; *hay; hay++) {
-        const char *a = hay, *b = needle;
-        while (*a && *b && *a == *b) { a++; b++; }
-        if (!*b) return 1;
+/* volatile + unrolled: the plain loop got optimised away at -O2 */
+static int has_libsrc(volatile const char *p) {
+    for (; *p; p++) {
+        if (p[0] == 'l' && p[1] == 'i' && p[2] == 'b' && p[3] == 'S' && p[4] == 'r' &&
+            p[5] == 'c' && p[6] == '.' && p[7] == 's' && p[8] == 'o') return 1;
     }
     return 0;
 }
 
 static unsigned char *find_libsrc(void) {
-    long fd = SYS_open("/proc/self/maps", O_RDONLY);
+    long fd = SYS_openat("/proc/self/maps", O_RDONLY);
+    if (fd < 0) fd = SYS_open("/proc/self/maps", O_RDONLY);
+    g_dbg_open = (int)fd;
     if (fd < 0) return 0;
-    long n = SYS_read(fd, g_maps, sizeof(g_maps) - 1);
+    long total = 0;
+    while (total < (long)sizeof(g_maps) - 1) {
+        long n = SYS_read(fd, g_maps + total, (long)sizeof(g_maps) - 1 - total);
+        if (n <= 0) break;
+        total += n;
+    }
+    g_dbg_read = (int)total;
     SYS_close(fd);
-    if (n <= 0) return 0;
-    g_maps[n] = 0;
+    if (total <= 0) return 0;
+    g_maps[total] = 0;
+    g_dbg_c0 = (unsigned char)g_maps[0];
+    g_dbg_contains = has_libsrc((volatile const char *)g_maps) ? 1 : 0;
 
     char *line = g_maps;
     while (*line) {
@@ -137,10 +160,11 @@ static unsigned char *find_libsrc(void) {
         while (*eol && *eol != '\n') eol++;
         char saved = *eol;
         *eol = 0;
-        if (contains(line, "libSrc.so")) {
+        if (has_libsrc((volatile const char *)line)) {
             const char *p = line;
             unsigned long start = parse_hex(&p);
             if (start) {
+                g_dbg_found = 1;
                 *eol = saved;
                 return (unsigned char *)start;
             }
@@ -159,6 +183,9 @@ static unsigned char *find_libsrc(void) {
 static unsigned char *g_base = 0;
 static void *g_tramp = 0;
 static int g_seen = 0;
+__attribute__((visibility("default"))) int g_hook_rc = -1;
+__attribute__((visibility("default"))) int g_base_rc = -1;
+__attribute__((visibility("default"))) int g_seen_pub = 0;
 
 void on_start_request(void *self, void *req, void *content, void *url);
 
@@ -179,11 +206,15 @@ static void *make_trampoline(unsigned long resume) {
 static int install_hook(void) {
     unsigned char *target = g_base + OFF_START_REQUEST;
     g_tramp = make_trampoline((unsigned long)(target + 8));
-    if (!g_tramp) return 0;
+    if (!g_tramp) { g_hook_rc = -3; return 0; }
 
     unsigned char *page = (unsigned char *)((unsigned long)target & ~0xFFFu);
-    if (SYS_mprotect(page, 0x1000, PROT_READ | PROT_WRITE) != 0) {
-        log2("mprotect-rw-failed", 0);
+    /* SEAndroid often refuses RW on an RX page; try RWX first, then RW */
+    long rc = SYS_mprotect(page, 0x1000, PROT_READ | PROT_WRITE | PROT_EXEC);
+    if (rc != 0) rc = SYS_mprotect(page, 0x1000, PROT_READ | PROT_WRITE);
+    if (rc != 0) {
+        log2("mprotect-failed", 0);
+        g_hook_rc = -2;
         return 0;
     }
     volatile unsigned int *p = (volatile unsigned int *)target;
@@ -192,13 +223,14 @@ static int install_hook(void) {
     SYS_mprotect(page, 0x1000, PROT_READ | PROT_EXEC);
     __builtin___clear_cache((char *)target, (char *)target + 8);
     log2("hooked StartRequest", 0);
+    g_hook_rc = 1;
     return 1;
 }
 
 void on_start_request(void *self, void *req, void *content, void *url) {
     const char *name = req ? *(const char **)req : 0;
     if (name && name[0] && g_seen < 24) {
-        g_seen++;
+        g_seen++; g_seen_pub = g_seen;
         log2("req", name);
     }
     ((void (*)(void *, void *, void *, void *))g_tramp)(self, req, content, url);
@@ -210,6 +242,6 @@ __attribute__((constructor)) static void pvzfast_init(void) {
     log2("ctor-enter", 0);
     unsigned char *b = find_libsrc();
     log2(b ? "libSrc-ok" : "libSrc-missing", 0);
-    if (b) { g_base = b; log2("about-to-hook", 0); install_hook(); }
+    if (b) { g_base = b; g_base_rc = 1; install_hook(); } else { g_base_rc = 0; }
     log2("ctor-exit", 0);
 }
