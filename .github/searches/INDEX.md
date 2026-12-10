@@ -12,6 +12,14 @@
 | [`q-pvz2-s2c-icloud-keys.md`](q-pvz2-s2c-icloud-keys.md) | 35 个 `S2C_ICloud_*.cpp` 给出协议反射短名，签到 `nrl/ds/gdl/bl`、登录 15 字段可直抄 |
 | [`q-pvz2-decomp-source-repos.md`](q-pvz2-decomp-source-repos.md) | 两套可读源码（3.5.7 decomp + 3.3.0 头）+ `GetNetworkStatus` 唯一入口；`pvz2 network` 仓库维度 0 结果 |
 | [`q-pvz2-hook-lib-repos.md`](q-pvz2-hook-lib-repos.md) | 7 个注入库模板，`PVZ2ExampleMod` 9.4.1 ARMv7a + Substrate、`libSCT` Dobby 最值得照抄 |
+| [`q-pvz2-inapp-http-server-libs.md`](q-pvz2-inapp-http-server-libs.md) | 进程内 HTTP 服务器三个来源（`NanoHttpd/nanohttpd`、`android-fake-server`、`VpnService` 系）**都要引入新类**，而本项目引用外部类就 `EXIT_SELF` → 选库无意义 |
+| [`x-android-process-self-exit.md`](x-android-process-self-exit.md) | `EXIT_SELF` 语义在 issue 维度不存在（66 + 67 条全无关），别再换词；结论只能靠本机对照实验 |
+| [`q-pvz2-sign-rebate-s2c-fields.md`](q-pvz2-sign-rebate-s2c-fields.md) | 签到与 60 倍返还的 S2C 字段表（DailySignInfo/SignReward/ChristmasRebate/CheckRebate/7DaysLoginReward 共 22 短名），INetworkData 无公共字段；Lawnstrings-Server 不实现协议 |
+| [`v-maafw-maatouch-input-speed.md`](v-maafw-maatouch-input-speed.md) | MaaFw Maatouch 输入法实测可用且快一倍、坐标用设备像素；AdbShell 不支持 touch_down/up |
+| [`x-android16-adb-screencap-ceiling.md`](x-android16-adb-screencap-ceiling.md) | Android 16 上 adb 截图 430-500 ms 是硬底，缩尺寸无效；Minicap/RawByNetcat 起不来 |
+| [`x-pvz2-uiautomator-no-nodes.md`](x-pvz2-uiautomator-no-nodes.md) | PVZ2 游戏内无 a11y 节点（dump 1895 B），元素级自动化只能用在原生 Activity |
+| [`q-scrcpy-stream-frame-source.md`](q-scrcpy-stream-frame-source.md) | 低延迟帧源只能走 scrcpy H.264 流（本机 5.0.1 可连 Android 16），参考 pyscrcpy；未实测延迟 |
+| [`q-maafw-pipeline-json-recognition.md`](q-maafw-pipeline-json-recognition.md) | MaaFw Pipeline（JSON recognition+action+next）可替手写轮询；Python 侧只 post_bundle + post_task |
 
 ## 已失效 / 别再搜
 

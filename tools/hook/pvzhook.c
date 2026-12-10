@@ -104,6 +104,7 @@ __attribute__((visibility("default"))) int g_dbg_open = -999;
 __attribute__((visibility("default"))) int g_dbg_read = -999;
 __attribute__((visibility("default"))) int g_dbg_found = -999;
 __attribute__((visibility("default"))) int g_dbg_c0 = -999;
+__attribute__((visibility("default"))) unsigned char g_dbg_snip[64];
 __attribute__((visibility("default"))) int g_dbg_contains = -999;
 static char g_maps[262144];
 
@@ -152,6 +153,7 @@ static unsigned char *find_libsrc(void) {
     if (total <= 0) return 0;
     g_maps[total] = 0;
     g_dbg_c0 = (unsigned char)g_maps[0];
+    for (int i = 0; i < 64; i++) g_dbg_snip[i] = (unsigned char)g_maps[i];
     g_dbg_contains = has_libsrc((volatile const char *)g_maps) ? 1 : 0;
 
     char *line = g_maps;

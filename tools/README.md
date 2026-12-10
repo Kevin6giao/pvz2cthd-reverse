@@ -17,6 +17,18 @@
 
 只有被**直接 `bl`** 调用的导入函数改 stub 才生效；`libSrc.so` 带 `DF_BIND_NOW`，被间接调用的（如 `poll`）走 GOT 已解析地址，改 stub 无效。见 `fact/x-pvz2-bindnow-plt-stub-dead-end.md`。
 
+## 运行时 GOT 改写 side-car（`hook/` 目录，真机可用）
+
+进程内改**别的模块**的 `R_ARM_JUMP_SLOT`（不是改文件里的 `.plt`），零 UND 符号、纯 `svc #0`，装进 APK 的 `lib/armeabi/libpvzfast.so` 由 `TwApplication.onCreate` 加载。已实测抓住 `System.load(libSrc.so)`、hook 上 `StartRequest`，并**在进程内自己回包**（不再需要 frida），见 `fact/v-pvz2-plt-hook-android-dlopen-ext.md` 与 `fact/v-pvz2-inprocess-responder.md`。
+
+| 文件 | 作用 |
+|---|---|
+| `hook/pvzdl.c` | side-car 源码：maps 范围表 + 内存 ELF32 解析 + `android_dlopen_ext` GOT 改写 + `StartRequest(0xF798EC)` inline hook + **进程内离线应答**（自拼 DSCP 帧调 `libSrc+0xF79EE0`，文件开关 `files/pvz_ok_<req>` / `files/pvz_pay_<req>`） |
+| `hook/build_pvzdl.ps1` | `zig cc -target arm-linux-androideabi -shared -nostdlib -O2 -marm` 编译，再跑 `verify_so.py` |
+| `hook/verify_so.py` | 静态验收：ELF32/EM_ARM/DYN、**零 UND 符号**、`.init_array` 只一条、打印每个函数的 ARM/Thumb 状态 |
+| `hook/install_pvzdl.ps1` | `swap_lib.py` 换 so → `uber-apk-signer` → `install -r` → 起游戏 → dump `files/pvzhook.log` |
+| `hook/pvzfast.c` / `hook/pvzhook.c` / `hook/libpvzfast.so` | 旧版（dlsym 版从未加载成功过；maps 版卡在时机），留作失败路径 |
+
 ## ARM32 交叉引用与反汇编
 
 | 脚本 | 作用 |
