@@ -557,7 +557,8 @@ static void post_load(u32 base) {
         lflush();
     }
     install_tick_hook();
-    install_login_observer();
+    /* login observer disabled: its own inline hook sits on 0xF93448, the address we now
+     * need ProcessMsg to reach; observe with frida instead */
     install_svc_hook();
     install_done_hook();
     install_recv_observer();
@@ -1049,9 +1050,46 @@ static void install_tick_hook(void) {
  * method native always goes through, so it doubles as a cheap tick for the held
  * reply (there is no native loop running during the V202 wait). */
 __attribute__((visibility("default")))
+static int g_boot_fed;
+static int g_boot_tries;
+
 void Java_com_popcap_SexyAppFramework_AndroidHttpProxy_PvzTick(void *env, void *cls) {
     (void)env; (void)cls;
     dump_queue("tick");
+
+    /* one-shot: hand the login reply straight to ProcessMsg (the offline build never sends
+     * V202 itself, and the queue consumer is dead in this build) */
+    int gnm_ready = 0;
+    if (g_libsrc_done) {
+        u32 gp = g_libsrc_base + OFF_GNM_GLOBAL;
+        if (rng_ok(gp, 4, M_READ) || (ranges_refresh_lazy(), rng_ok(gp, 4, M_READ)))
+            gnm_ready = (*(volatile u32 *)(long)gp) != 0;
+    }
+    if (!g_boot_fed && gnm_ready && g_boot_tries < 400 && gate_read("pvz_ok_", "V202", 0, 0, 0)) {
+        g_boot_tries++;
+        u8 pay[908];
+        u32 plen = 0;
+        int has = gate_read("pvz_pay_", "V202", pay, sizeof(pay) - 1, &plen);
+        if (has) {
+            while (plen > 0 && (pay[plen - 1] == '\n' || pay[plen - 1] == '\r')) plen--;
+            pay[plen] = 0;
+        }
+        int n = build_reply(g_pend, "V202", 0, has ? (const char *)pay : 0);
+        if (n > 0) {
+            int fr = feed_processmsg(g_pend, n);
+            if (fr == 1) g_boot_fed = 1;          /* only latch once it really went through */
+            if (fr != 1 || g_boot_tries <= 3) {
+                lreset("[pvz] boot-feed V202 rc=");
+                ldec(fr);
+                lstr(" try=");
+                ldec(g_boot_tries);
+                lstr(" bytes=");
+                ldec(n);
+                lstr(has ? " with-e" : " no-e");
+                lflush();
+            }
+        }
+    }
     /* no reply injection here: GetNetworkStatus may be called with the network queue lock held */
 }
 
@@ -1517,16 +1555,34 @@ static void dump_queue(const char *tag) {
 /* ---- direct ProcessMsg delivery ---- */
 
 static int g_pm_fed;
+static int g_pm_dbg;
 
 static int feed_processmsg(u8 *buf, int n) {
     if (!g_libsrc_base || !buf || n <= 0) return 0;
     u32 gp = g_libsrc_base + OFF_GNM_GLOBAL;
     if (!rng_ok(gp, 4, M_READ)) { ranges_refresh_lazy(); if (!rng_ok(gp, 4, M_READ)) return -1; }
     u32 nm = *(volatile u32 *)(long)gp;
-    if (!nm || !rng_ok(nm + OFF_PROC_FIELD, 4, M_READ)) return -2;
+    if (!nm) return -2;
+    if (!rng_ok(nm, 4, M_READ)) {
+        ranges_refresh_lazy();
+        if (!rng_ok(nm, 4, M_READ)) return -2;
+    }
+    /* NetworkMgr is not polymorphic (its first word is m_pMsgQueue), so no vtable check here */
+    if (!rng_ok(nm + OFF_PROC_FIELD, 4, M_READ)) {
+        ranges_refresh_lazy();
+        if (!rng_ok(nm + OFF_PROC_FIELD, 4, M_READ)) return -2;
+    }
     u32 proc = *(volatile u32 *)(long)(nm + OFF_PROC_FIELD);
     if (!proc) return -3;
-    if (!rng_ok(proc, 4, M_READ)) return -4;
+    if (!rng_ok(proc, 4, M_READ)) {
+        ranges_refresh_lazy();
+        if (!rng_ok(proc, 4, M_READ)) return -4;
+    }
+    u32 pvt = *(volatile u32 *)(long)proc;
+    if (pvt < g_libsrc_base || pvt > g_libsrc_base + 0x1900000u) {
+        if (g_pm_dbg++ < 6) { lreset("[pvz] proc-bad "); lhex(proc); lstr(" vt="); lhex(pvt); lflush(); }
+        return -6;
+    }
     ((void (*)(u32, u8 *, int))(unsigned long)(g_libsrc_base + OFF_PMSG_FN))(proc, buf, n);
     g_pm_fed++;
     return 1;
