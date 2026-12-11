@@ -550,7 +550,7 @@ static void post_load(u32 base) {
     lflush();
     /* the range table was built while libSrc.so was not mapped yet */
     if (maps_load()) ranges_build();
-    if (hook_start_request(base)) {
+    if (0) {   /* StartRequest inline hook disabled: frida owns 0xF798EC now */
         lreset("[pvz] StartRequest hooked");
         lflush();
     } else {
