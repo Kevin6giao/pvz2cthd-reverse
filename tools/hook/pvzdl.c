@@ -473,6 +473,8 @@ static int g_libsrc_done;
 static u32 g_libsrc_base;
 static int g_probe = 1;          /* dump the 4 hook arguments for the first calls */
 static int g_probe_calls;
+static int g_boot_fed;   /* one-shot V202 injection done */
+static int g_boot_tries;
 
 /* generic 2-word ARM hook: `ldr pc,[pc,#-4]` + handler, prologue copied to a trampoline */
 static u32 g_tick_tramp;
@@ -557,8 +559,7 @@ static void post_load(u32 base) {
         lflush();
     }
     install_tick_hook();
-    /* login observer disabled: its own inline hook sits on 0xF93448, the address we now
-     * need ProcessMsg to reach; observe with frida instead */
+    install_login_observer();
     install_svc_hook();
     install_done_hook();
     install_recv_observer();
@@ -895,6 +896,30 @@ void on_start_request(void *a0, void *a1, void *a2, void *a3) {
         n = read_cstr(rawarg, nm, sizeof(nm));
     if (n <= 0) nm[0] = 0;
 
+    /* one-shot: hand the V202 login reply to ProcessMsg from the network thread.
+     * Measured: the same call from the Java/main thread reaches ProcessMsg but never
+     * fires OnICloudRequstLogin, while a non-main-thread call does. */
+    if (!g_boot_fed && gate_read("pvz_ok_", "V202", 0, 0, 0)) {
+        u8 bpay[908];
+        u32 bplen = 0;
+        int bhas = gate_read("pvz_pay_", "V202", bpay, sizeof(bpay) - 1, &bplen);
+        if (bhas) {
+            while (bplen > 0 && (bpay[bplen - 1] == '\n' || bpay[bplen - 1] == '\r')) bplen--;
+            bpay[bplen] = 0;
+        }
+        int bn = build_reply(g_pend, "V202", 0, bhas ? (const char *)bpay : 0);
+        if (bn > 0) {
+            int fr = feed_processmsg(g_pend, bn);
+            if (fr == 1) g_boot_fed = 1;
+            lreset("[pvz] net-feed V202 rc=");
+            ldec(fr);
+            lstr(" bytes=");
+            ldec(bn);
+            lstr(bhas ? " with-e" : " no-e");
+            lflush();
+        }
+    }
+
     lreset("[pvz] req ");
     if (n > 0) {
         lstr(nm);
@@ -1050,46 +1075,12 @@ static void install_tick_hook(void) {
  * method native always goes through, so it doubles as a cheap tick for the held
  * reply (there is no native loop running during the V202 wait). */
 __attribute__((visibility("default")))
-static int g_boot_fed;
-static int g_boot_tries;
 
 void Java_com_popcap_SexyAppFramework_AndroidHttpProxy_PvzTick(void *env, void *cls) {
     (void)env; (void)cls;
     dump_queue("tick");
 
-    /* one-shot: hand the login reply straight to ProcessMsg (the offline build never sends
-     * V202 itself, and the queue consumer is dead in this build) */
-    int gnm_ready = 0;
-    if (g_libsrc_done) {
-        u32 gp = g_libsrc_base + OFF_GNM_GLOBAL;
-        if (rng_ok(gp, 4, M_READ) || (ranges_refresh_lazy(), rng_ok(gp, 4, M_READ)))
-            gnm_ready = (*(volatile u32 *)(long)gp) != 0;
-    }
-    if (!g_boot_fed && gnm_ready && g_boot_tries < 400 && gate_read("pvz_ok_", "V202", 0, 0, 0)) {
-        g_boot_tries++;
-        u8 pay[908];
-        u32 plen = 0;
-        int has = gate_read("pvz_pay_", "V202", pay, sizeof(pay) - 1, &plen);
-        if (has) {
-            while (plen > 0 && (pay[plen - 1] == '\n' || pay[plen - 1] == '\r')) plen--;
-            pay[plen] = 0;
-        }
-        int n = build_reply(g_pend, "V202", 0, has ? (const char *)pay : 0);
-        if (n > 0) {
-            int fr = feed_processmsg(g_pend, n);
-            if (fr == 1) g_boot_fed = 1;          /* only latch once it really went through */
-            if (fr != 1 || g_boot_tries <= 3) {
-                lreset("[pvz] boot-feed V202 rc=");
-                ldec(fr);
-                lstr(" try=");
-                ldec(g_boot_tries);
-                lstr(" bytes=");
-                ldec(n);
-                lstr(has ? " with-e" : " no-e");
-                lflush();
-            }
-        }
-    }
+    /* V202 injection moved to StartRequest (network thread) */
     /* no reply injection here: GetNetworkStatus may be called with the network queue lock held */
 }
 
@@ -1585,5 +1576,20 @@ static int feed_processmsg(u8 *buf, int n) {
     }
     ((void (*)(u32, u8 *, int))(unsigned long)(g_libsrc_base + OFF_PMSG_FN))(proc, buf, n);
     g_pm_fed++;
+    if (g_pm_dbg++ < 6) {
+        lreset("[pvz] fed nm=");
+        lhex(nm);
+        lstr(" proc=");
+        lhex(proc);
+        lstr(" vt=");
+        lhex(*(volatile u32 *)(long)proc);
+        lstr(" hdr=");
+        for (int i = 0; i < 8 && i < n; i++) {
+            static const char hx[] = "0123456789abcdef";
+            g_line[g_ln++] = hx[(buf[i] >> 4) & 15];
+            g_line[g_ln++] = hx[buf[i] & 15];
+        }
+        lflush();
+    }
     return 1;
 }
