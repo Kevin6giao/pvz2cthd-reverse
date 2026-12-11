@@ -465,6 +465,7 @@ static void patch_http_received_data(void); /* same */
 static void patch_processmsg_vtable(void); /* same */
 static void install_e_queue_hook(void);    /* same */
 static void dump_queue(const char *tag);    /* same */
+static int  feed_processmsg(u8 *buf, int n);  /* same */
 
 static u32 g_tramp;
 static int g_hook_rc = -1;
@@ -587,12 +588,7 @@ static u32 hook_dlopen_ext(const char *name, int flag, const void *info) {
     }
     /* dlopen also happens during boot after the request was issued, so it doubles
      * as a tick for the held reply */
-    if (g_pend_len && g_tick_count < 8 && g_libsrc_done) {
-        g_tick_count++;
-        int pn = g_pend_len;
-        g_pend_len = 0;
-        raw_feed(g_pend, pn, "dlopen-tick");
-    }
+    /* no reply injection here: android_dlopen_ext runs under the linker lock */
     return h;
 }
 
@@ -638,6 +634,10 @@ static u32 hook_dlopen_ext(const char *name, int flag, const void *info) {
 #define OFF_E_QUEUE 0xF91EB0u
 /* StreamBuffer object used by PushAPacket(0x1328CB8): 0x1328CD4 + pool word 0x593E78. */
 #define OFF_QUEUE_OBJ 0x18BCB4Cu
+/* gNetworkMgr global (holds the NetworkMgr*). Its +0x8 is m_pNetWorkMsgProc, and
+ * ProcessMsg = base+0xF97354. Calling it directly bypasses the dead queue consumer. */
+#define OFF_GNM_GLOBAL 0x18A2174u
+#define OFF_PROC_FIELD 0x8u
 #define FILESDIR "/data/data/com.popcap.pvz2cthd/files/"
 
 static u8 g_reply[2048];
@@ -914,7 +914,7 @@ void on_start_request(void *a0, void *a1, void *a2, void *a3) {
         peek_str("http", a0, 0x20);
         peek_str("http", a0, 0x24);
     }
-    dump_queue("req");
+    /* queue sampled from the Java tick only */
 
     /* 1) post whatever we owed from the previous request (native is waiting now) */
     if (g_pend_len) {
@@ -938,6 +938,18 @@ void on_start_request(void *a0, void *a1, void *a2, void *a3) {
     }
     int bn = build_reply(g_pend, nm, 0, has ? (const char *)pay : 0);
     if (bn > 0) {
+        /* feed ProcessMsg directly: the queue consumer never runs in this build */
+        int fr = feed_processmsg(g_pend, bn);
+        if (g_answered < 200) {
+            g_answered++;
+            lreset("[pvz] feed ");
+            lstr(nm);
+            lstr(" rc=");
+            ldec(fr);
+            lstr(" bytes=");
+            ldec(bn);
+            lflush();
+        }
         drop_for_java(g_pend, bn);
         g_pend_len = bn;
         for (int i = 0; i < 47; i++) g_pend_name[i] = (i < n) ? nm[i] : 0;
@@ -1040,12 +1052,7 @@ __attribute__((visibility("default")))
 void Java_com_popcap_SexyAppFramework_AndroidHttpProxy_PvzTick(void *env, void *cls) {
     (void)env; (void)cls;
     dump_queue("tick");
-    if (g_pend_len && g_tick_count < 8) {
-        g_tick_count++;
-        int pn = g_pend_len;
-        g_pend_len = 0;
-        raw_feed(g_pend, pn, "java-tick");
-    }
+    /* no reply injection here: GetNetworkStatus may be called with the network queue lock held */
 }
 
 __attribute__((constructor)) static void pvzdl_init(void) {
@@ -1505,4 +1512,22 @@ static void dump_queue(const char *tag) {
     lstr(" t=");
     lhex(*(volatile u32 *)(long)(q + 0x14));
     lflush();
+}
+
+/* ---- direct ProcessMsg delivery ---- */
+
+static int g_pm_fed;
+
+static int feed_processmsg(u8 *buf, int n) {
+    if (!g_libsrc_base || !buf || n <= 0) return 0;
+    u32 gp = g_libsrc_base + OFF_GNM_GLOBAL;
+    if (!rng_ok(gp, 4, M_READ)) { ranges_refresh_lazy(); if (!rng_ok(gp, 4, M_READ)) return -1; }
+    u32 nm = *(volatile u32 *)(long)gp;
+    if (!nm || !rng_ok(nm + OFF_PROC_FIELD, 4, M_READ)) return -2;
+    u32 proc = *(volatile u32 *)(long)(nm + OFF_PROC_FIELD);
+    if (!proc) return -3;
+    if (!rng_ok(proc, 4, M_READ)) return -4;
+    ((void (*)(u32, u8 *, int))(unsigned long)(g_libsrc_base + OFF_PMSG_FN))(proc, buf, n);
+    g_pm_fed++;
+    return 1;
 }
