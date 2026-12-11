@@ -462,6 +462,8 @@ static void install_done_hook(void);      /* same */
 static void install_recv_observer(void);  /* same */
 static void install_recvdata_hook(void);  /* same */
 static void patch_http_received_data(void); /* same */
+static void patch_processmsg_vtable(void); /* same */
+static void install_e_queue_hook(void);    /* same */
 
 static u32 g_tramp;
 static int g_hook_rc = -1;
@@ -559,6 +561,8 @@ static void post_load(u32 base) {
     install_recv_observer();
     install_recvdata_hook();
     patch_http_received_data();
+    patch_processmsg_vtable();
+    install_e_queue_hook();
 }
 
 /* ---- the hook handler ---- */
@@ -625,6 +629,12 @@ static u32 hook_dlopen_ext(const char *name, int flag, const void *info) {
 /* HttpReceivedData(J[BI)V: the JNI byte-array copy. Three instructions make it drop the
  * data; patched below so the copy always runs and the success path is always taken. */
 #define OFF_RECV_DATA 0x136B1E8u
+/* androidNetworkMsgProcess vtable slot holding ProcessMsg(0xF97354): one word at file
+ * offset 0x18029E4 (verified by scanning for the word 0xF97354 in the image). */
+#define OFF_PMSG_VT 0x18029E4u
+#define OFF_PMSG_FN 0xF97354u
+/* QueueE: ProcessMsg's $.e enqueue helper (only caller 0xF97624 inside ProcessMsg). */
+#define OFF_E_QUEUE 0xF91EB0u
 #define FILESDIR "/data/data/com.popcap.pvz2cthd/files/"
 
 static u8 g_reply[2048];
@@ -786,6 +796,34 @@ static int read_cstr(u32 p, char *dst, u32 cap) {
     return (int)n;
 }
 
+/* read a libstdc++ COW std::string at (obj + off): first word is the data pointer */
+static void peek_str(const char *tag, void *obj, u32 off) {
+    if (!obj) return;
+    u32 base = (u32)(unsigned long)obj + off;
+    if (range_of(base) < 0) ranges_refresh_lazy();
+    if (range_of(base) < 0) return;
+    u32 data = *(volatile u32 *)(long)base;
+    char s[48];
+    int len = read_cstr(data, s, sizeof(s));
+    lreset("[pvz] ");
+    lstr(tag);
+    lstr("+");
+    lhex(off);
+    lstr(" -> ");
+    if (len > 0) {
+        lstr("'");
+        for (int i = 0; i < len && g_ln < 190; i++)
+            g_line[g_ln++] = (s[i] >= 32 && s[i] < 127) ? s[i] : '.';
+        lstr("'");
+    } else {
+        lstr("data=");
+        lhex(data);
+        lstr(" len=");
+        ldec(len);
+    }
+    lflush();
+}
+
 /* log "<tag>=<ptr> *=<word> '<string>'" for one hook argument */
 static void log_arg(const char *tag, void *p) {
     lreset("[pvz] ");
@@ -869,6 +907,9 @@ void on_start_request(void *a0, void *a1, void *a2, void *a3) {
         log_arg("a1", a1);
         log_arg("a2", a2);
         log_arg("a3", a3);
+        peek_str("http", a0, 4);
+        peek_str("http", a0, 0x20);
+        peek_str("http", a0, 0x24);
     }
 
     /* 1) post whatever we owed from the previous request (native is waiting now) */
@@ -1320,5 +1361,118 @@ static void install_recvdata_hook(void) {
     __clear_cache((void *)target, (void *)(target + 8));
     g_rd_hooked = 1;
     lreset("[pvz] rxdata-hook hooked");
+    lflush();
+}
+
+/* ---- ProcessMsg via vtable: is the reply queue ever consumed? ---- */
+
+static int g_pm_seen;
+
+void on_process_msg(void *self, void *buf, void *len) {
+    if (g_pm_seen < 20) {
+        g_pm_seen++;
+        lreset("[pvz] ProcessMsg self=");
+        lhex((u32)(unsigned long)self);
+        lstr(" buf=");
+        lhex((u32)(unsigned long)buf);
+        lstr(" len=");
+        ldec((int)(long)len);
+        lflush();
+    }
+    ((void (*)(void *, void *, void *))(unsigned long)(g_libsrc_base + OFF_PMSG_FN))(self, buf, len);
+}
+
+static void patch_processmsg_vtable(void) {
+    if (!g_libsrc_base) return;
+    u32 vt = g_libsrc_base + OFF_PMSG_VT;
+    if (!rng_ok(vt, 4, M_READ)) return;
+    u32 old = *(volatile u32 *)vt;
+    lreset("[pvz] pmsg-vt old=");
+    lhex(old);
+    lstr(" expect=");
+    lhex(g_libsrc_base + OFF_PMSG_FN);
+    lflush();
+    if (old != g_libsrc_base + OFF_PMSG_FN) {
+        lreset("[pvz] pmsg-vt mismatch, skip");
+        lflush();
+        return;
+    }
+    u32 page = vt & ~0xFFFu;
+    if (SYS_mprotect(page, 0x1000, PROT_READ | PROT_WRITE) != 0) {
+        lreset("[pvz] pmsg-vt mprotect fail");
+        lflush();
+        return;
+    }
+    *(volatile u32 *)vt = (u32)(unsigned long)&on_process_msg;
+    __clear_cache((void *)vt, (void *)(vt + 4));
+    lreset("[pvz] pmsg-vt patched -> ");
+    lhex(*(volatile u32 *)vt);
+    lflush();
+}
+
+/* ---- ProcessMsg probe: the $.e enqueue helper ---- */
+
+static u32 g_eq_tramp;
+static int g_eq_hooked;
+static int g_eq_seen;
+
+void on_e_queue(void *a0, void *a1, void *a2, void *a3) {
+    if (g_eq_seen < 12) {
+        g_eq_seen++;
+        lstr("");
+        g_ln = 0;
+        lreset("[pvz] e-queue arg1=");
+        lhex((u32)(unsigned long)a1);
+        if (a1 && range_of((u32)(unsigned long)a1) >= 0) {
+            u32 data = *(volatile u32 *)(long)(u32)(unsigned long)a1;
+            char s[44];
+            int len = read_cstr(data, s, sizeof(s));
+            lstr(" data=");
+            lhex(data);
+            if (len > 0) {
+                lstr(" '");
+                for (int i = 0; i < len && g_ln < 185; i++)
+                    g_line[g_ln++] = (s[i] >= 32 && s[i] < 127) ? s[i] : '.';
+                lstr("'");
+            } else {
+                lstr(" len=");
+                ldec(len);
+            }
+        }
+        lflush();
+    }
+    ((void (*)(void *, void *, void *, void *))(unsigned long)g_eq_tramp)(a0, a1, a2, a3);
+}
+
+static void install_e_queue_hook(void) {
+    if (g_eq_hooked || !g_libsrc_base) return;
+    u32 target = g_libsrc_base + OFF_E_QUEUE;
+    if (!rng_ok(target, 8, M_READ | M_EXEC)) return;
+    u32 w0 = *(volatile u32 *)target;
+    u32 w1 = *(volatile u32 *)(target + 4);
+    lreset("[pvz] e-queue w0=");
+    lhex(w0);
+    lstr(" w1=");
+    lhex(w1);
+    lflush();
+    if (is_pcrel(w0) || is_pcrel(w1)) { lreset("[pvz] e-queue pcrel"); lflush(); return; }
+    u32 tr = (u32)SYS_mmap2(0, 4096, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS);
+    if (!tr || tr >= 0xFFFFE000u) return;
+    volatile u32 *tp = (volatile u32 *)tr;
+    tp[0] = w0; tp[1] = w1; tp[2] = 0xE51FF004u; tp[3] = target + 8;
+    SYS_mprotect(tr, 4096, PROT_READ | PROT_EXEC);
+    __clear_cache((void *)tr, (void *)(tr + 16));
+    g_eq_tramp = tr;
+    u32 page = target & ~0xFFFu;
+    long rc = SYS_mprotect(page, 0x1000, PROT_READ | PROT_WRITE | PROT_EXEC);
+    if (rc != 0) rc = SYS_mprotect(page, 0x1000, PROT_READ | PROT_WRITE);
+    if (rc != 0) return;
+    volatile u32 *p = (volatile u32 *)target;
+    p[0] = 0xE51FF004u;
+    p[1] = (u32)(unsigned long)&on_e_queue;
+    SYS_mprotect(page, 0x1000, PROT_READ | PROT_EXEC);
+    __clear_cache((void *)target, (void *)(target + 8));
+    g_eq_hooked = 1;
+    lreset("[pvz] e-queue hooked");
     lflush();
 }
