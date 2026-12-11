@@ -29,11 +29,28 @@
 | `hook/install_pvzdl.ps1` | `swap_lib.py` 换 so → `uber-apk-signer` → `install -r` → 起游戏 → dump `files/pvzhook.log` |
 | `hook/pvzfast.c` / `hook/pvzhook.c` / `hook/libpvzfast.so` | 旧版（dlsym 版从未加载成功过；maps 版卡在时机），留作失败路径 |
 
+## frida 运行时通道（真机建登录态 + 进程内观测）
+
+前提：`adb forward tcp:27042 tcp:27042`，游戏里已装 frida gadget。**应答必须由非 native 线程投递**——`ProcessMsg` 从 native 线程调只进函数不派发。完整配方见 `fact/v-pvz2-frida-responder-login.md`。
+
+| 脚本 | 作用 |
+|---|---|
+| `frida_responder.py` | **假服务器**：hook `StartRequest(0xF798EC)` 读 req 名 → JS 线程构造 DSCP 帧 → 直调 `ProcessMsg(base+0xF97354)`；统计每 5 s 写 `work/resp_stats.json`。配「纯在线 smali + 空 side-car」实测能进地图 |
+| `frida_watch_exit.py` | 同上 + hook `exit/_exit/abort/kill/pthread_exit/raise` 与 `syscall(94|248)`，谁被调都打 backtrace（用于确认某操作是不是 native `exit()`） |
+| `frida_inject_login.py` | 一次性注入 `{i:"V202",r:0,e:<15 字段 JSON>}`，让 `OnICloudRequstLogin(0xF93448)` 以 `erro=0` 触发。登录态写入 `filesNo_Backup/networkcache.dat`，成功一次后不用再注 |
+| `frida_proc_dump.py` | dump `m_pNetWorkMsgProc`（`*(gNetworkMgr+8)`）的字段，找它的 dispatch 表（`+0x2c`/`+0x4c`/`+0x64` 是条目数，初始化完成后才出现） |
+| `frida_refs_near.py` | 在指定表地址附近找指向某个字符串的槽，用来从 req 名反查 handler |
+| `frida_thread_dump.py` | dump 一个 futex 地址周围 0x80 字节 + 全部线程 backtrace（查卡死用） |
+
+关键坐标（相对 `libSrc.so` base）：`gNetworkMgr = +0x18A2174`（`+0x8` 是 `m_pNetWorkMsgProc`）、`ProcessMsg = +0xF97354`（vtable 槽 `+0x18039E4`，索引 3）、`StartRequest = +0xF798EC`、`OnICloudRequstLogin = +0xF93448`。
+
 ## ARM32 交叉引用与反汇编
 
 | 脚本 | 作用 |
 |---|---|
 | `xref_arm.py` | 按 literal pool 相对偏移找 `.rodata` 引用（按绝对地址搜必然 0 命中） |
+| `xref_b.py` | **B 形式 PIE xref 的正确写法**：`ldr rX,[pc,#imm]` → 池字，配紧随的 `add rX,pc,rX`，目标 = add 地址 + 8 + 池值。找全局数据对象的引用只能用它（`xref_arm.py` 会 0 命中） |
+| `find_bl_callers.py` | 列某个 VA 的全部 `bl` 调用点及其所属函数（扫 `0xEB` 编码）；虚函数拿不到结果时说明它只走 vtable |
 | `xref_str.py` | 定位引用指定字符串的代码 |
 | `find_xref.py` | 找持有目标字符串地址的指针槽（u32 LE） |
 | `find_strings.py` | 定位关键字符串并找引用它的代码 |
