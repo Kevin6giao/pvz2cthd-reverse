@@ -464,6 +464,7 @@ static void install_recvdata_hook(void);  /* same */
 static void patch_http_received_data(void); /* same */
 static void patch_processmsg_vtable(void); /* same */
 static void install_e_queue_hook(void);    /* same */
+static void dump_queue(const char *tag);    /* same */
 
 static u32 g_tramp;
 static int g_hook_rc = -1;
@@ -635,6 +636,8 @@ static u32 hook_dlopen_ext(const char *name, int flag, const void *info) {
 #define OFF_PMSG_FN 0xF97354u
 /* QueueE: ProcessMsg's $.e enqueue helper (only caller 0xF97624 inside ProcessMsg). */
 #define OFF_E_QUEUE 0xF91EB0u
+/* StreamBuffer object used by PushAPacket(0x1328CB8): 0x1328CD4 + pool word 0x593E78. */
+#define OFF_QUEUE_OBJ 0x18BCB4Cu
 #define FILESDIR "/data/data/com.popcap.pvz2cthd/files/"
 
 static u8 g_reply[2048];
@@ -911,6 +914,7 @@ void on_start_request(void *a0, void *a1, void *a2, void *a3) {
         peek_str("http", a0, 0x20);
         peek_str("http", a0, 0x24);
     }
+    dump_queue("req");
 
     /* 1) post whatever we owed from the previous request (native is waiting now) */
     if (g_pend_len) {
@@ -1035,6 +1039,7 @@ static void install_tick_hook(void) {
 __attribute__((visibility("default")))
 void Java_com_popcap_SexyAppFramework_AndroidHttpProxy_PvzTick(void *env, void *cls) {
     (void)env; (void)cls;
+    dump_queue("tick");
     if (g_pend_len && g_tick_count < 8) {
         g_tick_count++;
         int pn = g_pend_len;
@@ -1474,5 +1479,30 @@ static void install_e_queue_hook(void) {
     __clear_cache((void *)target, (void *)(target + 8));
     g_eq_hooked = 1;
     lreset("[pvz] e-queue hooked");
+    lflush();
+}
+
+/* ---- queue pointer probe ---- */
+
+static int g_q_seen;
+
+static void dump_queue(const char *tag) {
+    if (g_q_seen >= 14 || !g_libsrc_base) return;
+    u32 q = g_libsrc_base + OFF_QUEUE_OBJ;
+    if (!rng_ok(q, 0x20, M_READ)) {
+        if (g_q_seen == 0) { lreset("[pvz] queue no-mem"); lflush(); }
+        return;
+    }
+    g_q_seen++;
+    lreset("[pvz] q[");
+    lstr(tag);
+    lstr("] w=");
+    lhex(*(volatile u32 *)(long)(q + 0x0c));
+    lstr(" r=");
+    lhex(*(volatile u32 *)(long)(q + 0x10));
+    lstr(" h=");
+    lhex(*(volatile u32 *)(long)(q + 0x08));
+    lstr(" t=");
+    lhex(*(volatile u32 *)(long)(q + 0x14));
     lflush();
 }
